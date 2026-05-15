@@ -1,0 +1,33 @@
+# .NET
+**/bin/
+**/obj/
+**/*.user
+**/.vs/
+**/appsettings.Production.json
+**/TestResults/
+**/*.nupkg
+**/coverage/
+**/*.opencover.xml
+**/*.cobertura.xml
+
+# Node
+**/node_modules/
+**/dist/
+**/.env
+**/.env.local
+**/.env.*.local
+
+# Docker
+**/postgres_data/
+
+# Logs
+**/logs/
+**/*.log
+**.txt
+
+# Claude Code (local settings e transcrições)
+.claude/
+
+# OS
+.DS_Store
+Thumbs.db

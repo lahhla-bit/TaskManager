@@ -1,0 +1,118 @@
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
+using TaskManager.Application.DTOs;
+using TaskManager.Application.Interfaces;
+using TaskManager.Domain.Entities;
+using TaskManager.Domain.Enums;
+using TaskManager.Domain.Interfaces;
+
+namespace TaskManager.Application.Services
+{
+    public class TaskService : ITaskService
+    {
+        private readonly ITaskRepository _taskRepository;
+        private readonly ILogger<TaskService> _logger;
+
+        public TaskService(ITaskRepository taskRepository, ILogger<TaskService> logger)
+        {
+            _taskRepository = taskRepository;
+            _logger = logger;
+        }
+
+        public async Task<PagedResult<TaskDto>> GetAllAsync(int page, int pageSize, int? status = null)
+        {
+            _logger.LogInformation(
+                "Fetching tasks - Page: {Page}, PageSize: {PageSize}, Status: {Status}",
+                page, pageSize, status);
+
+            TaskItemStatus? statusEnum = status.HasValue ? (TaskItemStatus)status.Value : (TaskItemStatus?)null;
+            var (items, totalCount) = await _taskRepository.GetAllAsync(page, pageSize, statusEnum);
+
+            return new PagedResult<TaskDto>
+            {
+                Items = items.Select(MapToDto),
+                TotalCount = totalCount,
+                Page = page,
+                PageSize = pageSize
+            };
+        }
+
+        public async Task<TaskDto> GetByIdAsync(Guid id)
+        {
+            _logger.LogInformation("Fetching task by id: {Id}", id);
+            var task = await _taskRepository.GetByIdAsync(id);
+            return task != null ? MapToDto(task) : null;
+        }
+
+        public async Task<TaskDto> CreateAsync(CreateTaskDto dto)
+        {
+            _logger.LogInformation("Creating task: {Title}", dto.Title);
+            var task = new TaskItem(dto.Title, dto.Description);
+            var created = await _taskRepository.CreateAsync(task);
+            _logger.LogInformation("Task created with id: {Id}", created.Id);
+            return MapToDto(created);
+        }
+
+        public async Task<TaskDto> UpdateAsync(Guid id, UpdateTaskDto dto)
+        {
+            _logger.LogInformation("Updating task: {Id}", id);
+            var task = await _taskRepository.GetByIdAsync(id);
+
+            if (task is null)
+            {
+                _logger.LogWarning("Task not found for update: {Id}", id);
+                return null;
+            }
+
+            task.UpdateDetails(dto.Title, dto.Description);
+            task.ChangeStatus((TaskItemStatus)dto.Status);
+
+            var updated = await _taskRepository.UpdateAsync(task);
+            return MapToDto(updated);
+        }
+
+        public async Task<TaskDto> UpdateStatusAsync(Guid id, UpdateTaskStatusDto dto)
+        {
+            _logger.LogInformation("Updating status of task {Id} to {Status}", id, dto.Status);
+            var task = await _taskRepository.GetByIdAsync(id);
+
+            if (task is null)
+            {
+                _logger.LogWarning("Task not found for status update: {Id}", id);
+                return null;
+            }
+
+            task.ChangeStatus((TaskItemStatus)dto.Status);
+            var updated = await _taskRepository.UpdateAsync(task);
+            return MapToDto(updated);
+        }
+
+        public async Task<bool> DeleteAsync(Guid id)
+        {
+            _logger.LogInformation("Deleting task: {Id}", id);
+            var task = await _taskRepository.GetByIdAsync(id);
+
+            if (task is null)
+            {
+                _logger.LogWarning("Task not found for deletion: {Id}", id);
+                return false;
+            }
+
+            await _taskRepository.DeleteAsync(id);
+            return true;
+        }
+
+        private static TaskDto MapToDto(TaskItem task) => new TaskDto
+        {
+            Id = task.Id,
+            Title = task.Title,
+            Description = task.Description,
+            Status = task.Status.ToString(),
+            StatusValue = (int)task.Status,
+            CreatedAt = task.CreatedAt,
+            UpdatedAt = task.UpdatedAt
+        };
+    }
+}
