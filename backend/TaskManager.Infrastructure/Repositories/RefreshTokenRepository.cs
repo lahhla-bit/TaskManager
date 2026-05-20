@@ -1,0 +1,50 @@
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+using Microsoft.EntityFrameworkCore;
+using TaskManager.Domain.Entities;
+using TaskManager.Domain.Interfaces;
+using TaskManager.Infrastructure.Data;
+
+namespace TaskManager.Infrastructure.Repositories
+{
+    public class RefreshTokenRepository : IRefreshTokenRepository
+    {
+        private readonly AppDbContext _context;
+
+        public RefreshTokenRepository(AppDbContext context)
+        {
+            _context = context;
+        }
+
+        public async Task<RefreshToken> GetByTokenAsync(string token) =>
+            await _context.RefreshTokens
+                .Include(r => r.User)
+                .FirstOrDefaultAsync(r => r.Token == token);
+
+        public async Task<RefreshToken> CreateAsync(RefreshToken refreshToken)
+        {
+            _context.RefreshTokens.Add(refreshToken);
+            await _context.SaveChangesAsync();
+            return refreshToken;
+        }
+
+        public async Task UpdateAsync(RefreshToken refreshToken)
+        {
+            _context.RefreshTokens.Update(refreshToken);
+            await _context.SaveChangesAsync();
+        }
+
+        public async Task RevokeAllForUserAsync(Guid userId)
+        {
+            var tokens = await _context.RefreshTokens
+                .Where(r => r.UserId == userId && !r.IsRevoked)
+                .ToListAsync();
+
+            foreach (var t in tokens)
+                t.Revoke();
+
+            await _context.SaveChangesAsync();
+        }
+    }
+}

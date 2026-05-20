@@ -36,14 +36,29 @@ namespace TaskManager.Application.DTOs
     public class AuthResponseDto
     {
         /// <summary>
-        /// Token JWT para autenticação nas requisições subsequentes.
-        /// Validade de 8 horas. Informe no header: <c>Authorization: Bearer {token}</c>.
+        /// Token JWT de acesso. Validade de 15 minutos.
+        /// Informe no header: <c>Authorization: Bearer {token}</c>.
         /// </summary>
         /// <example>eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...</example>
         public string Token { get; set; } = string.Empty;
 
+        /// <summary>
+        /// Token opaco para renovar o JWT sem novo login.
+        /// Expira após 15 minutos de inatividade ou 7 dias absolutos.
+        /// Use em <c>POST /api/auth/refresh</c>.
+        /// </summary>
+        public string RefreshToken { get; set; } = string.Empty;
+
         /// <summary>Nome do usuário autenticado.</summary>
         /// <example>lais</example>
         public string Username { get; set; } = string.Empty;
+    }
+
+    /// <summary>Dados para renovar o token de acesso.</summary>
+    public class RefreshTokenRequestDto
+    {
+        /// <summary>Refresh token obtido no login ou na última renovação.</summary>
+        [Required(ErrorMessage = "RefreshToken is required")]
+        public string RefreshToken { get; set; } = string.Empty;
     }
 }

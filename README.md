@@ -7,12 +7,14 @@ Gerenciador de tarefas full-stack com Kanban board, drag-and-drop e autenticaç�
 | Camada      | Stack                                                                     |
 |-------------|---------------------------------------------------------------------------|
 | Frontend    | React 18 · Vite 5 · React Router DOM 6 · @hello-pangea/dnd · react-hot-toast · Axios |
-| Backend     | C# .NET 8 · Clean Architecture · EF Core 8 · BCrypt.Net                  |
+| Backend     | C# .NET (netcoreapp3.1) · Clean Architecture · EF Core 3.1 · BCrypt.Net  |
 | Banco       | PostgreSQL 16                                                             |
-| Auth        | JWT Bearer (HMAC-SHA256 · expira em 8h)                                  |
+| Cache       | Redis 7 (cache distribuído de dados de usuário)                          |
+| Auth        | JWT Bearer (HMAC-SHA256 · access token 15 min · refresh token 7 dias)    |
+| Rate Limit  | AspNetCoreRateLimit (por IP)                                              |
 | Logs        | Serilog (console + arquivo rotacionado diariamente)                      |
-| Testes      | xUnit · Moq                                                              |
-| Infra       | Docker · Docker Compose · Nginx                                          |
+| Testes      | xUnit · Moq (unitários) · WebApplicationFactory + EF InMemory (integração) |
+| Infra       | Docker · Docker Compose · Nginx · GitHub Actions (CI/CD)                 |
 
 ---
 
@@ -21,14 +23,19 @@ Gerenciador de tarefas full-stack com Kanban board, drag-and-drop e autenticaç�
 ```
 taskmanager/
 ├── docker-compose.yml
+├── docker-compose.prod.yml
+├── docs/
+│   ├── ARCHITECTURE.md
+│   └── v1/
 ├── backend/
 │   ├── Dockerfile
 │   ├── TaskManager.sln
-│   ├── TaskManager.Domain/          # Entidades (TaskItem, User), Enums, Interfaces de repositório
-│   ├── TaskManager.Application/     # DTOs, Interfaces de serviço, Services (AuthService, TaskService)
+│   ├── TaskManager.Domain/          # Entidades (TaskItem, User, RefreshToken), Enums, Interfaces de repositório
+│   ├── TaskManager.Application/     # DTOs, Interfaces de serviço, Services (AuthService, TaskService, UserCacheService)
 │   ├── TaskManager.Infrastructure/  # AppDbContext (EF Core), Repositórios, Migrations
 │   ├── TaskManager.API/             # Controllers, Middleware, Program.cs, Startup.cs
-│   └── TaskManager.Tests/           # Testes unitários (xUnit + Moq)
+│   ├── TaskManager.Tests/           # Testes unitários (xUnit + Moq)
+│   └── TaskManager.IntegrationTests/# Testes de integração (WebApplicationFactory + EF InMemory)
 └── frontend/
     ├── Dockerfile
     ├── nginx.conf
@@ -51,7 +58,7 @@ taskmanager/
 
 ```
 API (HTTP · Controllers · Middleware · Swagger)
- └── Application (casos de uso · AuthService · TaskService · DTOs)
+ └── Application (casos de uso · AuthService · TaskService · UserCacheService · DTOs)
       └── Domain (entidades · interfaces de repositório · enums)
            └── Infrastructure (AppDbContext · EF Core · Repositórios · Migrations)
 ```
@@ -74,9 +81,10 @@ O `Startup.cs` registra todas as dependências via injeção de dependência do 
 
 ### Para rodar em modo desenvolvimento (sem Docker)
 
-- [.NET 8 SDK](https://learn.microsoft.com/en-us/dotnet/core/install/linux-ubuntu) instalado no WSL
+- [.NET 3.1 SDK](https://learn.microsoft.com/en-us/dotnet/core/install/linux-ubuntu) instalado no WSL
 - [Node.js](https://github.com/nvm-sh/nvm) ≥ 18 instalado no WSL (recomendado via `nvm`)
 - PostgreSQL acessível (local no WSL ou via Docker)
+- Redis acessível (local no WSL ou via Docker)
 
 ---
 
@@ -89,14 +97,21 @@ O `Startup.cs` registra todas as dependências via injeção de dependência do 
 docker compose up --build
 ```
 
+O Docker Compose sobe os seguintes serviços na ordem correta:
+
+1. **postgres** — banco de dados PostgreSQL
+2. **redis** — cache distribuído
+3. **db-migrate** — container init que aplica as migrations EF Core e encerra
+4. **api** — API .NET (inicia após a migration concluir com sucesso)
+5. **frontend** — aplicação React servida pelo Nginx
+
 | Serviço  | URL                           |
 |----------|-------------------------------|
 | Frontend | http://localhost              |
 | API      | http://localhost:8080         |
 | Swagger  | http://localhost:8080/swagger |
 | Postgres | localhost:5432                |
-
-> A API aplica as migrations automaticamente na inicialização.
+| Redis    | localhost:6379                |
 
 ---
 
@@ -147,8 +162,18 @@ O Vite já tem proxy configurado: requisições para `/api` são encaminhadas pa
 
 ```bash
 cd backend
+
+# Testes unitários
+dotnet test TaskManager.Tests/TaskManager.Tests.csproj --verbosity normal
+
+# Testes de integração
+dotnet test TaskManager.IntegrationTests/TaskManager.IntegrationTests.csproj --verbosity normal
+
+# Todos os testes
 dotnet test --logger "console;verbosity=detailed"
 ```
+
+Os testes de integração usam `WebApplicationFactory` + EF Core InMemory e cobrem os fluxos de autenticação e CRUD de tarefas via HTTP real, sem dependência de banco externo.
 
 ---
 
@@ -156,21 +181,23 @@ dotnet test --logger "console;verbosity=detailed"
 
 ### Auth
 
-| Método | Rota                 | Descrição           | Auth |
-|--------|----------------------|---------------------|------|
-| POST   | /api/auth/register   | Criar conta         | Não   |
-| POST   | /api/auth/login      | Login → retorna JWT | Não   |
+| Método | Rota                 | Descrição                                         | Auth |
+|--------|----------------------|---------------------------------------------------|------|
+| POST   | /api/auth/register   | Criar conta (retorna access token + refresh token)| Não  |
+| POST   | /api/auth/login      | Login (retorna access token + refresh token)      | Não  |
+| POST   | /api/auth/refresh    | Renovar tokens via refresh token (rotacao automatica) | Não  |
+| POST   | /api/auth/revoke     | Revogar refresh token (logout)                    | Não  |
 
 ### Tasks
 
 | Método | Rota                       | Descrição                          | Auth |
 |--------|----------------------------|------------------------------------|------|
-| GET    | /api/tasks                 | Listar tarefas (paginado, filtro)  | Sim   |
-| GET    | /api/tasks/{id}            | Buscar por ID                      | Sim   |
-| POST   | /api/tasks                 | Criar tarefa                       | Sim   |
-| PUT    | /api/tasks/{id}            | Atualizar título/descrição/status  | Sim   |
-| PATCH  | /api/tasks/{id}/status     | Atualizar apenas status (drag)     | Sim   |
-| DELETE | /api/tasks/{id}            | Excluir tarefa                     | Sim   |
+| GET    | /api/tasks                 | Listar tarefas (paginado, filtro)  | Sim  |
+| GET    | /api/tasks/{id}            | Buscar por ID                      | Sim  |
+| POST   | /api/tasks                 | Criar tarefa                       | Sim  |
+| PUT    | /api/tasks/{id}            | Atualizar título/descrição/status  | Sim  |
+| PATCH  | /api/tasks/{id}/status     | Atualizar apenas status (drag)     | Sim  |
+| DELETE | /api/tasks/{id}            | Excluir tarefa                     | Sim  |
 
 **Query params do GET /api/tasks:**
 
@@ -194,7 +221,8 @@ dotnet test --logger "console;verbosity=detailed"
   "status": "New | InProgress | Done",
   "statusValue": 0,
   "createdAt": "2024-01-01T00:00:00Z",
-  "updatedAt": "2024-01-02T00:00:00Z | null"
+  "updatedAt": "2024-01-02T00:00:00Z | null",
+  "createdByUsername": "string | null"
 }
 ```
 
@@ -208,6 +236,29 @@ dotnet test --logger "console;verbosity=detailed"
   "createdAt": "2024-01-01T00:00:00Z"
 }
 ```
+
+### AuthResponse (login/register/refresh)
+
+```json
+{
+  "token": "JWT de acesso (validade 15 minutos)",
+  "refreshToken": "token opaco (expira em 15 min de inatividade ou 7 dias absolutos)",
+  "username": "string"
+}
+```
+
+---
+
+## Autenticacao JWT e Refresh Token
+
+O fluxo de autenticacao usa dois tokens:
+
+- **Access token (JWT)** — validade de **15 minutos**. Enviado no header `Authorization: Bearer {token}`.
+- **Refresh token** — token opaco persistido no banco. Expira por **inatividade de 15 minutos** ou após **7 dias absolutos**. Use `POST /api/auth/refresh` para obter um novo par de tokens antes do access token vencer.
+
+A rotacao de refresh token e automatica: a cada chamada a `/refresh`, o token anterior e invalidado e um novo par e emitido. Sempre armazene o token mais recente.
+
+Para logout, chame `POST /api/auth/revoke` com o refresh token atual — ele sera imediatamente invalidado no banco.
 
 ---
 
@@ -224,22 +275,35 @@ Em produção (Docker), os logs ficam no bind mount `./logs` mapeado para `/app/
 
 ## Variáveis de ambiente (API)
 
-| Variável                               | Descrição                       |
-|----------------------------------------|---------------------------------|
-| `ConnectionStrings__DefaultConnection` | String de conexão PostgreSQL    |
-| `Jwt__Key`                             | Chave secreta (≥ 32 chars)      |
-| `Jwt__Issuer`                          | Issuer do token                 |
-| `Jwt__Audience`                        | Audience do token               |
-| `AllowedOrigins__0`                    | URL do frontend (CORS)          |
+| Variável                               | Descrição                                   |
+|----------------------------------------|---------------------------------------------|
+| `ConnectionStrings__DefaultConnection` | String de conexão PostgreSQL                |
+| `ConnectionStrings__Redis`             | String de conexão Redis (ex: `redis:6379`)  |
+| `Jwt__Key`                             | Chave secreta (≥ 32 chars)                  |
+| `Jwt__Issuer`                          | Issuer do token                             |
+| `Jwt__Audience`                        | Audience do token                           |
+| `AllowedOrigins__0`                    | URL do frontend (CORS)                      |
 
-> !! Em produção, substitua `Jwt__Key` por um valor secreto seguro.
+> !! Em produção, substitua `Jwt__Key` por um valor secreto seguro. Use `docker-compose.prod.yml` com variáveis de ambiente via secrets do GitHub Actions.
+
+---
+
+## CI/CD
+
+O pipeline GitHub Actions (`.github/workflows/deploy.yml`) executa em todos os branches:
+
+1. **test** — restaura dependencias, roda testes unitarios e de integracao
+2. **deploy** (apenas na branch `main`) — faz build das imagens Docker e sobe o ambiente de producao com `docker-compose.prod.yml`
+
+As variaveis sensiveis de producao (`DB_PASSWORD`, `JWT_KEY`, `JWT_ISSUER`, `JWT_AUDIENCE`, `ALLOWED_ORIGIN`) sao injetadas via secrets do repositorio.
 
 ---
 
 ## Funcionalidades
 
 - CRUD completo de tarefas
-- Autenticação com JWT (login + registro, senha com BCrypt)
+- Autenticação com JWT + refresh token (login, registro, renovacao e revogacao)
+- Senha armazenada com BCrypt
 - Board Kanban com 3 colunas (Novo / Em Andamento / Finalizado)
 - Drag-and-drop entre colunas
 - Modal de confirmação ao excluir tarefa
@@ -248,9 +312,14 @@ Em produção (Docker), os logs ficam no bind mount `./logs` mapeado para `/app/
 - Cards com cor por status
 - Notificações toast
 - Roteamento com React Router DOM (rota privada)
+- Cache distribuído de dados de usuário via Redis
+- Rate limiting por IP (AspNetCoreRateLimit)
+- Tarefas vinculadas ao usuário criador (`createdByUsername`)
 - Logs estruturados com Serilog
 - Testes unitários (xUnit + Moq)
+- Testes de integração (WebApplicationFactory + EF Core InMemory)
 - Swagger/OpenAPI com autenticação JWT integrada
-- Docker Compose (postgres + api + frontend)
+- Docker Compose com init container para migrations (postgres + redis + migrator + api + frontend)
+- `docker-compose.prod.yml` para overrides de produção com secrets
 - Nginx como reverse proxy para o frontend
-- Migrations automáticas na inicialização da API
+- Pipeline CI/CD com GitHub Actions

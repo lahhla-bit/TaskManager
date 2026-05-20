@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Moq;
 using TaskManager.Application.DTOs;
+using TaskManager.Application.Interfaces;
 using TaskManager.Application.Services;
 using TaskManager.Domain.Entities;
 using TaskManager.Domain.Enums;
@@ -16,14 +17,16 @@ namespace TaskManager.Tests.Services
     public class TaskServiceTests
     {
         private readonly Mock<ITaskRepository> _repositoryMock;
+        private readonly Mock<IUserCacheService> _userCacheMock;
         private readonly Mock<ILogger<TaskService>> _loggerMock;
         private readonly TaskService _service;
 
         public TaskServiceTests()
         {
             _repositoryMock = new Mock<ITaskRepository>();
+            _userCacheMock = new Mock<IUserCacheService>();
             _loggerMock = new Mock<ILogger<TaskService>>();
-            _service = new TaskService(_repositoryMock.Object, _loggerMock.Object);
+            _service = new TaskService(_repositoryMock.Object, _userCacheMock.Object, _loggerMock.Object);
         }
 
         // GetAll
@@ -101,7 +104,7 @@ namespace TaskManager.Tests.Services
                 .Setup(r => r.CreateAsync(It.IsAny<TaskItem>()))
                 .ReturnsAsync(createdTask);
 
-            var result = await _service.CreateAsync(dto);
+            var result = await _service.CreateAsync(dto, Guid.NewGuid());
 
             Assert.NotNull(result);
             Assert.Equal("New Task", result.Title);
@@ -118,7 +121,7 @@ namespace TaskManager.Tests.Services
 
             _repositoryMock.Setup(r => r.CreateAsync(It.IsAny<TaskItem>())).ReturnsAsync(task);
 
-            var result = await _service.CreateAsync(dto);
+            var result = await _service.CreateAsync(dto, Guid.NewGuid());
 
             Assert.Equal((int)TaskItemStatus.New, result.StatusValue);
         }

@@ -14,6 +14,7 @@ namespace TaskManager.Tests.Services
     public class AuthServiceTests
     {
         private readonly Mock<IUserRepository> _userRepositoryMock;
+        private readonly Mock<IRefreshTokenRepository> _refreshTokenRepositoryMock;
         private readonly Mock<ILogger<AuthService>> _loggerMock;
         private readonly IConfiguration _configuration;
         private readonly AuthService _service;
@@ -21,20 +22,31 @@ namespace TaskManager.Tests.Services
         public AuthServiceTests()
         {
             _userRepositoryMock = new Mock<IUserRepository>();
+            _refreshTokenRepositoryMock = new Mock<IRefreshTokenRepository>();
             _loggerMock = new Mock<ILogger<AuthService>>();
+
+            _refreshTokenRepositoryMock
+                .Setup(r => r.CreateAsync(It.IsAny<RefreshToken>()))
+                .ReturnsAsync((RefreshToken t) => t);
 
             var configData = new Dictionary<string, string>
             {
                 ["Jwt:Key"] = "TestSuperSecretKeyForUnitTests_MustBe32CharsMin!!",
                 ["Jwt:Issuer"] = "TestIssuer",
-                ["Jwt:Audience"] = "TestAudience"
+                ["Jwt:Audience"] = "TestAudience",
+                ["Jwt:RefreshTokenInactivityMinutes"] = "15",
+                ["Jwt:RefreshTokenAbsoluteExpiryDays"] = "7"
             };
 
             _configuration = new ConfigurationBuilder()
                 .AddInMemoryCollection(configData)
                 .Build();
 
-            _service = new AuthService(_userRepositoryMock.Object, _configuration, _loggerMock.Object);
+            _service = new AuthService(
+                _userRepositoryMock.Object,
+                _refreshTokenRepositoryMock.Object,
+                _configuration,
+                _loggerMock.Object);
         }
 
         // Login

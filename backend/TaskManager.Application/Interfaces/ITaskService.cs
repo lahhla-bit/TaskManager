@@ -8,7 +8,7 @@ namespace TaskManager.Application.Interfaces
     {
         Task<PagedResult<TaskDto>> GetAllAsync(int page, int pageSize, int? status = null);
         Task<TaskDto> GetByIdAsync(Guid id);
-        Task<TaskDto> CreateAsync(CreateTaskDto dto);
+        Task<TaskDto> CreateAsync(CreateTaskDto dto, Guid createdByUserId);
         Task<TaskDto> UpdateAsync(Guid id, UpdateTaskDto dto);
         Task<TaskDto> UpdateStatusAsync(Guid id, UpdateTaskStatusDto dto);
         Task<bool> DeleteAsync(Guid id);

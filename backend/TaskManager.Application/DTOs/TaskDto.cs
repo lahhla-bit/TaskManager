@@ -34,6 +34,10 @@ namespace TaskManager.Application.DTOs
         /// <summary>Data e hora da última atualização (UTC). Nula se a tarefa nunca foi editada.</summary>
         /// <example>2026-05-14T20:30:00Z</example>
         public DateTime? UpdatedAt { get; set; }
+
+        /// <summary>Nome de usuário de quem criou a tarefa. Nulo para tarefas antigas sem vínculo.</summary>
+        /// <example>joao.silva</example>
+        public string CreatedByUsername { get; set; }
     }
 
     /// <summary>Resultado paginado de uma consulta.</summary>

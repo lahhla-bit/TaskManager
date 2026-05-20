@@ -10,16 +10,19 @@ namespace TaskManager.Domain.Entities
         public Enums.TaskItemStatus Status { get; private set; }
         public DateTime CreatedAt { get; private set; }
         public DateTime? UpdatedAt { get; private set; }
+        public Guid? CreatedByUserId { get; private set; }
+        public User CreatedBy { get; private set; }
 
         protected TaskItem() { }
 
-        public TaskItem(string title, string description)
+        public TaskItem(string title, string description, Guid? createdByUserId = null)
         {
             Id = Guid.NewGuid();
             Title = title;
             Description = description;
             Status = Enums.TaskItemStatus.New;
             CreatedAt = DateTime.UtcNow;
+            CreatedByUserId = createdByUserId;
         }
 
         public void UpdateDetails(string title, string description)

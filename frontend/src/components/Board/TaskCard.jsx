@@ -59,8 +59,13 @@ export default function TaskCard({ task, index }) {
               </div>
             </div>
 
-            <div style={{ marginTop: 6 }}>
+            <div style={{ marginTop: 6, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span className="card__date">📅 {formatDate(task.createdAt)}</span>
+              {task.createdByUsername && (
+                <span className="card__author" title={`Criado por ${task.createdByUsername}`}>
+                  👤 {task.createdByUsername}
+                </span>
+              )}
             </div>
           </div>
         )}

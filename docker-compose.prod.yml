@@ -7,13 +7,16 @@ services:
       POSTGRES_USER: taskuser
       POSTGRES_PASSWORD: ${DB_PASSWORD}
 
+  db-migrate:
+    environment:
+      ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=taskmanager;Username=taskuser;Password=${DB_PASSWORD};Maximum Pool Size=100;Minimum Pool Size=5"
+
   api:
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       ASPNETCORE_URLS: http://+:8080
-      ConnectionStrings__DefaultConnection: >
-        Host=postgres;Port=5432;Database=taskmanager;
-        Username=taskuser;Password=${DB_PASSWORD}
+      ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=taskmanager;Username=taskuser;Password=${DB_PASSWORD};Maximum Pool Size=100;Minimum Pool Size=5"
+      ConnectionStrings__Redis: "redis:6379"
       Jwt__Key: ${JWT_KEY}
       Jwt__Issuer: ${JWT_ISSUER}
       Jwt__Audience: ${JWT_AUDIENCE}

@@ -1,3 +1,4 @@
+using AspNetCoreRateLimit;
 using Serilog;
 using System;
 using System.IO;
@@ -8,6 +9,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using TaskManager.API.Middleware;
@@ -30,15 +32,32 @@ namespace TaskManager.API
 
         public void ConfigureServices(IServiceCollection services)
         {
+            // Rate limiting
+            services.AddMemoryCache();
+            services.Configure<IpRateLimitOptions>(Configuration.GetSection("IpRateLimiting"));
+            services.AddSingleton<IIpPolicyStore, MemoryCacheIpPolicyStore>();
+            services.AddSingleton<IRateLimitCounterStore, MemoryCacheRateLimitCounterStore>();
+            services.AddSingleton<IRateLimitConfiguration, RateLimitConfiguration>();
+            services.AddSingleton<IProcessingStrategy, AsyncKeyLockProcessingStrategy>();
+
             // Database
-            services.AddDbContext<AppDbContext>(options =>
+            services.AddDbContextPool<AppDbContext>(options =>
                 options.UseNpgsql(Configuration.GetConnectionString("DefaultConnection")));
 
             // Repositories
             services.AddScoped<ITaskRepository, TaskRepository>();
             services.AddScoped<IUserRepository, UserRepository>();
+            services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
+
+            // Redis — cache distribuído para dados de usuário (TTL 30 min)
+            services.AddStackExchangeRedisCache(options =>
+            {
+                options.Configuration = Configuration.GetConnectionString("Redis");
+                options.InstanceName = "taskmanager:";
+            });
 
             // Services
+            services.AddScoped<IUserCacheService, UserCacheService>();
             services.AddScoped<ITaskService, TaskService>();
             services.AddScoped<IAuthService, AuthService>();
 
@@ -71,7 +90,7 @@ namespace TaskManager.API
                 {
                     policy.WithOrigins(
                             Configuration.GetSection("AllowedOrigins").Get<string[]>()
-                            ?? new[] { "http://localhost:5173" })
+                            ?? Array.Empty<string>())
                           .AllowAnyHeader()
                           .AllowAnyMethod();
                 });
@@ -133,8 +152,9 @@ namespace TaskManager.API
         public void Configure(IApplicationBuilder app, IWebHostEnvironment env)
         {
             // Auto-migrate database
-            using (var scope = app.ApplicationServices.CreateScope())
+            if (env.IsDevelopment())
             {
+                using var scope = app.ApplicationServices.CreateScope();
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
                 try
                 {
@@ -149,6 +169,7 @@ namespace TaskManager.API
             }
 
             // Middleware pipeline
+            app.UseIpRateLimiting();
             app.UseMiddleware<ErrorHandlingMiddleware>();
 
             app.UseRouting();
@@ -157,7 +178,9 @@ namespace TaskManager.API
             app.UseSwaggerUI(c =>
                 c.SwaggerEndpoint("/swagger/v1/swagger.json", "TaskManager API v1"));
 
-            app.UseCors("AllowFrontend");
+            if (env.IsDevelopment())
+                app.UseCors("AllowFrontend");
+
             app.UseAuthentication();
             app.UseAuthorization();
 
