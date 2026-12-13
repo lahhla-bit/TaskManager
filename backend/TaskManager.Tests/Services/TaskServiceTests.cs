@@ -67,6 +67,21 @@ namespace TaskManager.Tests.Services
             _repositoryMock.Verify(r => r.GetAllAsync(1, 10, TaskItemStatus.InProgress), Times.Once);
         }
 
+        [Fact]
+        public async Task GetAllAsync_ShouldNotResolveAuthorsOneByOne()
+        {
+            var tasks = new List<TaskItem>
+            {
+                new TaskItem("Task A", null, Guid.NewGuid()),
+                new TaskItem("Task B", null, Guid.NewGuid())
+            };
+            _repositoryMock.Setup(r => r.GetAllAsync(1, 10, null)).ReturnsAsync((tasks, 2));
+
+            await _service.GetAllAsync(1, 10);
+
+            _userCacheMock.Verify(c => c.GetUsernameByIdAsync(It.IsAny<Guid>()), Times.Never);
+        }
+
         // GetById
 
         [Fact]

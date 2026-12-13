@@ -35,7 +35,10 @@ namespace TaskManager.Application.Services
 
             TaskItemStatus? statusEnum = status.HasValue ? (TaskItemStatus)status.Value : (TaskItemStatus?)null;
             var (items, totalCount) = await _taskRepository.GetAllAsync(page, pageSize, statusEnum);
-            var dtos = await Task.WhenAll(items.Select(MapToDtoAsync));
+
+            // O autor já vem no JOIN do repositório: resolver um a um aqui faria N+1
+            // e, em paralelo, usaria o mesmo DbContext de forma concorrente.
+            var dtos = items.Select(t => MapToDto(t, t.CreatedBy?.Username)).ToList();
 
             return new PagedResult<TaskDto>
             {
@@ -117,7 +120,11 @@ namespace TaskManager.Application.Services
             if (task.CreatedByUserId.HasValue)
                 username = await _userCache.GetUsernameByIdAsync(task.CreatedByUserId.Value);
 
-            return new TaskDto
+            return MapToDto(task, username);
+        }
+
+        private static TaskDto MapToDto(TaskItem task, string username) =>
+            new TaskDto
             {
                 Id = task.Id,
                 Title = task.Title,
@@ -128,6 +135,5 @@ namespace TaskManager.Application.Services
                 UpdatedAt = task.UpdatedAt,
                 CreatedByUsername = username
             };
-        }
     }
 }

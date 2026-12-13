@@ -22,7 +22,7 @@ namespace TaskManager.Infrastructure.Repositories
         public async Task<(IEnumerable<TaskItem> Items, int TotalCount)> GetAllAsync(
             int page, int pageSize, TaskItemStatus? status = null)
         {
-            var query = _context.Tasks.AsQueryable();
+            var query = _context.Tasks.AsNoTracking();
 
             if (status.HasValue)
                 query = query.Where(t => t.Status == status.Value);
@@ -30,6 +30,7 @@ namespace TaskManager.Infrastructure.Repositories
             var totalCount = await query.CountAsync();
 
             var items = await query
+                .Include(t => t.CreatedBy)
                 .OrderByDescending(t => t.CreatedAt)
                 .Skip((page - 1) * pageSize)
                 .Take(pageSize)

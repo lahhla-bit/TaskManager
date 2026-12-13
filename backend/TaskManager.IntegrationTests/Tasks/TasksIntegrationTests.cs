@@ -204,7 +204,8 @@ namespace TaskManager.IntegrationTests.Tasks
             var pagedResult = await listResponse.ReadJsonAsync<PagedResult<TaskDto>>();
 
             Assert.Equal(HttpStatusCode.OK, listResponse.StatusCode);
-            Assert.Contains(pagedResult.Items, t => t.Id == createdByA.Id);
+            var listada = Assert.Single(pagedResult.Items, t => t.Id == createdByA.Id);
+            Assert.Equal(authA.Username, listada.CreatedByUsername);
         }
 
         [Fact]

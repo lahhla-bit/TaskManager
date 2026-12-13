@@ -4,6 +4,8 @@
 **Data:** 2026-05<br/>
 **Autora:** Lais Costa
 
+> **Atualização (2026-12):** a listagem (`GET /api/tasks`) passou a obter o autor por JOIN no repositório. Resolver os usernames em paralelo pelo cache usava o mesmo `DbContext` de forma concorrente e falhava com o cache vazio. O `UserCacheService` segue em uso nas operações sobre uma única tarefa.
+
 ---
 
 ## Contexto
