@@ -189,7 +189,7 @@
 ### RS-007 — Secrets em produção
 
 - Senhas de banco de dados, chaves JWT e outros segredos nunca devem estar hardcoded nas imagens Docker
-- Em produção, todos os secrets devem ser injetados via variáveis de ambiente, gerenciadas por GitHub Actions Secrets
+- Em produção, todos os secrets devem ser injetados via variáveis de ambiente definidas no servidor
 
 ### RS-008 — Logs sem dados sensíveis
 

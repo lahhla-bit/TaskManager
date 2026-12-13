@@ -14,7 +14,7 @@ Gerenciador de tarefas full-stack com Kanban board, drag-and-drop e autenticaç�
 | Rate Limit  | AspNetCoreRateLimit (por IP)                                              |
 | Logs        | Serilog (console + arquivo rotacionado diariamente)                      |
 | Testes      | xUnit · Moq (unitários) · WebApplicationFactory + EF InMemory (integração) |
-| Infra       | Docker · Docker Compose · Nginx · GitHub Actions (CI/CD)                 |
+| Infra       | Docker · Docker Compose · Nginx · GitHub Actions (CI)                    |
 
 ---
 
@@ -282,18 +282,19 @@ Em produção (Docker), os logs ficam no bind mount `./logs` mapeado para `/app/
 | `Jwt__Audience`                        | Audience do token                           |
 | `AllowedOrigins__0`                    | URL do frontend (CORS)                      |
 
-> !! Em produção, substitua `Jwt__Key` por um valor secreto seguro. Use `docker-compose.prod.yml` com variáveis de ambiente via secrets do GitHub Actions.
+> !! Em produção, substitua `Jwt__Key` por um valor secreto seguro. Use `docker-compose.prod.yml` com as variáveis de ambiente definidas no servidor.
 
 ---
 
-## CI/CD
+## CI
 
-O pipeline GitHub Actions (`.github/workflows/deploy.yml`) executa em todos os branches:
+O workflow do GitHub Actions (`.github/workflows/ci.yml`) executa em todos os branches e pull requests: restaura as dependências e roda os testes unitários e de integração.
 
-1. **test** — restaura dependencias, roda testes unitarios e de integracao
-2. **deploy** (apenas na branch `main`) — faz build das imagens Docker e sobe o ambiente de producao com `docker-compose.prod.yml`
+Não há deploy automatizado. Para subir o ambiente de produção em um servidor, defina `DB_PASSWORD`, `JWT_KEY`, `JWT_ISSUER`, `JWT_AUDIENCE` e `ALLOWED_ORIGIN` no ambiente e execute:
 
-As variaveis sensiveis de producao (`DB_PASSWORD`, `JWT_KEY`, `JWT_ISSUER`, `JWT_AUDIENCE`, `ALLOWED_ORIGIN`) sao injetadas via secrets do repositorio.
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+```
 
 ---
 
@@ -320,4 +321,4 @@ As variaveis sensiveis de producao (`DB_PASSWORD`, `JWT_KEY`, `JWT_ISSUER`, `JWT
 - Docker Compose com init container para migrations (postgres + redis + migrator + api + frontend)
 - `docker-compose.prod.yml` para overrides de produção com secrets
 - Nginx como reverse proxy para o frontend
-- Pipeline CI/CD com GitHub Actions
+- CI com GitHub Actions

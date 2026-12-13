@@ -18,7 +18,7 @@
 7. [Modelo de Dados](#7-modelo-de-dados)
 8. [Fluxos Principais](#8-fluxos-principais)
 9. [Arquitetura de Deploy e Infraestrutura](#9-arquitetura-de-deploy-e-infraestrutura)
-10. [Pipeline CI/CD](#10-pipeline-cicd)
+10. [Pipeline de CI](#10-pipeline-de-ci)
 11. [Estratégia de Testes](#11-estratégia-de-testes)
 12. [Capacidade Computacional Estimada](#12-capacidade-computacional-estimada)
 13. [Riscos e Débitos Técnicos](#13-riscos-e-débitos-técnicos)
@@ -56,7 +56,7 @@ O sistema foi projetado para uso pessoal ou de pequenas equipes, com foco em sim
 | Logging | Serilog (arquivo, rolling diário) | — |
 | Reverse Proxy | Nginx | 1.27-alpine |
 | Containerização | Docker + Docker Compose | — |
-| CI/CD | GitHub Actions | — |
+| CI | GitHub Actions | — |
 | Testes unitários | xUnit + Moq | 2.9.3 / 4.20.72 |
 | Testes de integração | xUnit + WebApplicationFactory | .NET 10 |
 
@@ -74,11 +74,11 @@ C4Context
 
     System(taskmanager, "TaskManager", "Aplicação web full-stack de gerenciamento de tarefas com quadro Kanban, autenticação JWT e cache Redis")
 
-    System_Ext(github, "GitHub / GitHub Actions", "Repositório de código-fonte e pipeline de CI/CD automatizado")
+    System_Ext(github, "GitHub / GitHub Actions", "Repositório de código-fonte e pipeline de CI automatizado")
     System_Ext(docker, "Docker Engine", "Runtime de containerização local ou em servidor de produção")
 
     Rel(user, taskmanager, "Acessa via HTTPS pelo navegador")
-    Rel(github, taskmanager, "Executa build, testes unitários, testes de integração e deploy")
+    Rel(github, taskmanager, "Executa build, testes unitários e testes de integração")
     Rel(taskmanager, docker, "Executa como conjunto de contêineres orquestrados")
 ```
 
@@ -610,7 +610,7 @@ Um serviço dedicado (`db-migrate`) atua como init container, garantindo a separ
 
 ---
 
-## 10. Pipeline CI/CD
+## 10. Pipeline de CI
 
 ```mermaid
 flowchart LR
@@ -623,20 +623,12 @@ flowchart LR
         T4 --> T5["dotnet test<br/>TaskManager.IntegrationTests<br/>WebApplicationFactory + EF InMemory"]
     end
 
-    TEST -->|"Somente branch main<br/>após test passar"| DEPLOY
-
-    subgraph DEPLOY["Job: deploy — ubuntu-latest"]
-        D1[Checkout] --> D2["docker compose build<br/>docker-compose.yml +<br/>docker-compose.prod.yml"]
-        D2 --> D3["docker compose up -d<br/>com secrets via env vars"]
-    end
-
     style TEST fill:#cce5ff,stroke:#004085,color:#000
-    style DEPLOY fill:#d4edda,stroke:#28a745,color:#000
 ```
 
-**Secrets necessários no GitHub Actions:**
+O pipeline não faz deploy. Para subir o ambiente de produção com `docker-compose.prod.yml`, defina no servidor:
 
-| Secret | Descrição |
+| Variável | Descrição |
 |---|---|
 | `DB_PASSWORD` | Senha do PostgreSQL em produção |
 | `JWT_KEY` | Chave secreta de assinatura JWT (mínimo 32 caracteres) |

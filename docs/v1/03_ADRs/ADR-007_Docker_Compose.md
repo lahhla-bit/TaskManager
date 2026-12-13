@@ -56,7 +56,7 @@ graph TB
 | Ambiente | Estratégia |
 |---|---|
 | Desenvolvimento | Valores padrão hardcoded no `docker-compose.yml` (senhas e chaves não sensíveis) |
-| Produção | Valores injetados via variáveis de ambiente do shell, provenientes de GitHub Actions Secrets |
+| Produção | Valores injetados via variáveis de ambiente do shell do servidor |
 
 O arquivo `docker-compose.prod.yml` nunca contém valores literais de secrets, apenas referências via `${VAR_NAME}`:
 
