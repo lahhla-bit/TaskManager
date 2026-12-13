@@ -29,7 +29,7 @@ namespace TaskManager.Tests.Services
                 .Setup(r => r.CreateAsync(It.IsAny<RefreshToken>()))
                 .ReturnsAsync((RefreshToken t) => t);
 
-            var configData = new Dictionary<string, string>
+            var configData = new Dictionary<string, string?>
             {
                 ["Jwt:Key"] = "TestSuperSecretKeyForUnitTests_MustBe32CharsMin!!",
                 ["Jwt:Issuer"] = "TestIssuer",

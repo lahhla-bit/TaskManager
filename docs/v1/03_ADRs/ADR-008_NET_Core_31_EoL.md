@@ -1,8 +1,17 @@
-# ADR-008 — .NET Core 3.1 (End of Life) — Débito Técnico
+# ADR-008 — .NET Core 3.1 (End of Life) — Migração para .NET 10
 
-**Status:** Débito técnico. Ação necessária<br/>
+**Status:** Resolvido em 2026-12. Migrado para .NET 10<br/>
 **Data:** 2026-05<br/>
 **Autora:** Lais Costa
+
+> **Resolução (2026-12):** todos os projetos, as imagens Docker e o CI foram migrados para o **.NET 10 (LTS, suportado até novembro de 2028)**. O .NET 8 foi descartado porque seu suporte terminou em novembro de 2026.
+>
+> - O modelo `Startup.cs` + `Program.cs` foi mantido.
+> - A única quebra de API foi na configuração de segurança do Swagger (Swashbuckle 10 / Microsoft.OpenApi 2).
+> - `Microsoft.Bcl.Cryptography`, dependência transitiva do IdentityModel, foi fixada em uma versão sem a vulnerabilidade GHSA-jhxf-6qff-p2jg.
+> - Nenhuma migration de banco foi necessária. Um banco criado pela versão 3.1 foi atualizado sem perda de dados.
+>
+> O texto abaixo registra a análise original, de 2026-05.
 
 ---
 
@@ -79,4 +88,4 @@ O .NET 10 é a versão atual, a migração direta para .NET 10 também é viáve
 
 ---
 
-*ADR-008 última revisão em 2026-05-19*
+*ADR-008 última revisão em 2026-12-13*

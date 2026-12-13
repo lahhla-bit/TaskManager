@@ -1,5 +1,5 @@
 # Build stage
-FROM mcr.microsoft.com/dotnet/core/sdk:3.1 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
 COPY TaskManager.Domain/TaskManager.Domain.csproj TaskManager.Domain/
@@ -14,7 +14,7 @@ COPY . .
 RUN dotnet publish TaskManager.API/TaskManager.API.csproj \
     -c Release -o /app/publish --no-restore
 
-FROM mcr.microsoft.com/dotnet/core/sdk:3.1 AS migrator
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS migrator
 WORKDIR /src
 
 COPY TaskManager.Domain/TaskManager.Domain.csproj TaskManager.Domain/
@@ -27,7 +27,7 @@ RUN dotnet restore TaskManager.API/TaskManager.API.csproj
 COPY . .
 
 RUN dotnet build TaskManager.API/TaskManager.API.csproj -c Release --no-restore \
-    && dotnet tool install --global dotnet-ef --version 3.1.32
+    && dotnet tool install --global dotnet-ef --version 10.0.16
 
 ENV PATH="$PATH:/root/.dotnet/tools"
 
@@ -38,7 +38,7 @@ ENTRYPOINT ["dotnet", "ef", "database", "update", \
     "--no-build"]
 
 # Runtime stage
-FROM mcr.microsoft.com/dotnet/core/aspnet:3.1 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
 
 RUN mkdir -p logs && chmod 755 logs

@@ -85,7 +85,7 @@ namespace TaskManager.Application.Services
             };
         }
 
-        public async Task<AuthResponseDto?> RefreshTokenAsync(string token)
+        public async Task<AuthResponseDto> RefreshTokenAsync(string token)
         {
             var stored = await _refreshTokenRepository.GetByTokenAsync(token);
 

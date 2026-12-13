@@ -48,16 +48,16 @@ O sistema foi projetado para uso pessoal ou de pequenas equipes, com foco em sim
 | Camada | Tecnologia | Versão |
 |---|---|---|
 | Frontend | React + Vite + React Router | 18 / 5 / 6 |
-| Backend | ASP.NET Core — Clean Architecture | .NET Core 3.1 |
+| Backend | ASP.NET Core — Clean Architecture | .NET 10 (LTS) |
 | Banco de Dados | PostgreSQL | 16-alpine |
 | Cache Distribuído | Redis | 7-alpine |
 | Autenticação | JWT Bearer (HMAC-SHA256) + Refresh Token | — |
-| Rate Limiting | AspNetCoreRateLimit (IP-based) | 4.0.2 |
+| Rate Limiting | AspNetCoreRateLimit (IP-based) | 5.0.0 |
 | Logging | Serilog (arquivo, rolling diário) | — |
 | Reverse Proxy | Nginx | 1.27-alpine |
 | Containerização | Docker + Docker Compose | — |
 | CI/CD | GitHub Actions | — |
-| Testes unitários | xUnit + Moq | 2.4.1 / 4.16.1 |
+| Testes unitários | xUnit + Moq | 2.9.3 / 4.20.72 |
 | Testes de integração | xUnit + WebApplicationFactory | .NET 10 |
 
 ---
@@ -97,7 +97,7 @@ C4Container
     Container_Boundary(sys, "TaskManager System") {
         Container(nginx, "Nginx", "nginx:1.27-alpine", "Reverse proxy. Serve o SPA React estático. Roteia /api/* para o backend. Aplica compressão gzip e cache de assets de longa duração.")
         Container(frontend, "Frontend SPA", "React 18 + Vite 5", "Single Page Application com interface Kanban e drag-and-drop. Gerencia estado de autenticação e tarefas via Context API.")
-        Container(backend, "Backend API", "ASP.NET Core 3.1", "API REST com autenticação JWT e refresh token rotativo. Implementa Clean Architecture com quatro camadas isoladas.")
+        Container(backend, "Backend API", "ASP.NET Core 10", "API REST com autenticação JWT e refresh token rotativo. Implementa Clean Architecture com quatro camadas isoladas.")
         ContainerDb(db, "PostgreSQL", "postgres:16-alpine", "Banco relacional principal. Armazena usuários, tarefas e refresh tokens. Schema gerenciado por EF Core Migrations.")
         ContainerDb(redis, "Redis", "redis:7-alpine", "Cache distribuído em memória. Armazena mapeamento userId → username com TTL de 30 minutos, evitando consultas repetidas ao banco.")
     }
@@ -544,8 +544,8 @@ graph TB
                 NX["Nginx<br/>Serve SPA estático<br/>Proxy /api/* → api:8080<br/>Gzip + Cache de assets"]
             end
 
-            subgraph BEC["api — aspnet:3.1 — :8080"]
-                NET[".NET Core API<br/>JWT + Refresh Token<br/>Rate Limiting<br/>Serilog Logger"]
+            subgraph BEC["api — aspnet:10.0 — :8080"]
+                NET[".NET API<br/>JWT + Refresh Token<br/>Rate Limiting<br/>Serilog Logger"]
             end
 
             subgraph DBC["postgres — postgres:16-alpine — :5432"]
@@ -589,9 +589,9 @@ Um serviço dedicado (`db-migrate`) atua como init container, garantindo a separ
 
 | Stage | Imagem Base | Ação |
 |---|---|---|
-| `build` | `sdk:3.1` | `dotnet publish -c Release -o /app/publish` |
-| `migrator` | `sdk:3.1` | Instala `dotnet-ef`, aguarda execução de migrations |
-| `runtime` | `aspnet:3.1` | Copia binários publicados, cria `/app/logs`, expõe :8080 |
+| `build` | `sdk:10.0` | `dotnet publish -c Release -o /app/publish` |
+| `migrator` | `sdk:10.0` | Instala `dotnet-ef`, aguarda execução de migrations |
+| `runtime` | `aspnet:10.0` | Copia binários publicados, cria `/app/logs`, expõe :8080 |
 
 **Frontend (Dockerfile):**
 
@@ -617,7 +617,7 @@ flowchart LR
     PUSH["Push ou PR<br/>em qualquer branch"] --> TEST
 
     subgraph TEST["Job: test — ubuntu-latest"]
-        T1[Checkout] --> T2["Setup .NET<br/>3.1.x e 10.x"]
+        T1[Checkout] --> T2["Setup .NET<br/>10.0.x"]
         T2 --> T3[dotnet restore]
         T3 --> T4["dotnet test<br/>TaskManager.Tests<br/>xUnit + Moq"]
         T4 --> T5["dotnet test<br/>TaskManager.IntegrationTests<br/>WebApplicationFactory + EF InMemory"]
@@ -650,7 +650,7 @@ flowchart LR
 
 O projeto adota dois níveis de teste automatizado executados em pipeline sequencial:
 
-### Testes Unitários — `TaskManager.Tests` (.NET Core 3.1)
+### Testes Unitários — `TaskManager.Tests` (.NET 10)
 
 - **Tecnologia:** xUnit + Moq
 - **Escopo:** Serviços da camada Application em isolamento total do banco de dados
@@ -665,7 +665,7 @@ O projeto adota dois níveis de teste automatizado executados em pipeline sequen
   - `AuthIntegrationTests`: registro, login, conflito de username, senha incorreta, usuário não encontrado
   - `RefreshTokenIntegrationTests`: rotação de token, uso de token antigo após rotação, revogação, token inválido
   - `TasksIntegrationTests`: listagem paginada, filtro por status, criação, atualização, deleção, acesso sem autenticação
-- **Configuração especial:** Todos os testes de integração compartilham uma única instância de `WebApplicationFactory` via `[CollectionDefinition]`, evitando conflito de `PipeWriter` entre processos paralelos do .NET 10 ao hospedar uma API .NET 3.1
+- **Configuração especial:** Todos os testes de integração compartilham uma única instância de `WebApplicationFactory` via `[CollectionDefinition]`
 
 ---
 
@@ -690,7 +690,7 @@ O TaskManager é uma aplicação CRUD com operações de baixa intensidade compu
 | Pequena equipe | 10–50 | 64 MB | 0.25 vCPU | 5 Mbps |
 | Empresa pequena | 100–500 | 128 MB | 0.5 vCPU | 20 Mbps |
 
-**Backend (.NET Core API)**
+**Backend (.NET API)**
 
 | Cenário | RPS | RAM / instância | CPU / instância | Latência p95 |
 |---|---|---|---|---|
@@ -759,7 +759,7 @@ O backend utiliza `AddDbContextPool` com limites definidos na connection string 
 
 | ID | Risco / Débito | Severidade | Status | Esforço de Resolução |
 |---|---|---|---|---|
-| DT-001 | .NET Core 3.1 — End of Life desde dezembro de 2022 | Alta | Aberto | Médio — migrar para .NET 8 LTS |
+| DT-001 | .NET Core 3.1 — End of Life desde dezembro de 2022 | Alta | Resolvido (2026-12) | Migrado para .NET 10 LTS — ver ADR-008 |
 | DT-002 | HTTPS não forçado no Nginx em produção | Alta | Aberto | Baixo — configuração Nginx + certificado TLS |
 | DT-003 | Refresh tokens sem limpeza automática de registros expirados | Baixa | Aberto | Baixo — job agendado ou TTL no banco |
 | DT-004 | Rate limiting em memória por instância — não funciona em deploy horizontal | Média | Aberto | Médio — substituir MemoryCache por Redis |

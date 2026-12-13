@@ -20,7 +20,7 @@ Um projeto dedicado de testes de integração foi criado: **`TaskManager.Integra
 
 ### Target Framework: .NET 10
 
-O projeto usa `net10.0` mesmo que a API seja `netcoreapp3.1`. Isso permite usar as versões mais recentes do `xUnit` e do `Microsoft.AspNetCore.Mvc.Testing`, que hospedam a aplicação .NET 3.1 em um servidor de teste gerenciado pelo .NET 10.
+O projeto usa `net10.0`, o mesmo framework da API desde a migração descrita no ADR-008.
 
 ### WebApplicationFactory
 
@@ -82,7 +82,7 @@ public class IntegrationTestsCollection : ICollectionFixture<TaskManagerFactory>
 }
 ```
 
-**Motivo:** quando múltiplas instâncias de `WebApplicationFactory` hospedam simultaneamente a API .NET 3.1 em um processo .NET 10, ocorre um conflito de `PipeWriter` no Kestrel que causa falhas de teste não-determinísticas. A coleção única garante execução sequencial entre as classes de teste, compartilhando o servidor de teste.
+**Motivo original:** quando múltiplas instâncias de `WebApplicationFactory` hospedavam simultaneamente a API .NET 3.1 em um processo .NET 10, ocorria um conflito de `PipeWriter` no Kestrel que causava falhas de teste não-determinísticas. Com a API em .NET 10 essa incompatibilidade de versões deixou de existir, mas a coleção foi mantida: ela garante execução sequencial entre as classes de teste, compartilhando o servidor de teste.
 
 ---
 
@@ -93,13 +93,12 @@ public class IntegrationTestsCollection : ICollectionFixture<TaskManagerFactory>
 - Testes exercitam o pipeline HTTP completo: middleware de rate limiting (desativado nos testes), autenticação JWT, controllers, serviços e repositórios
 - Bugs de serialização, validação de DTO e integração entre camadas são detectados sem necessidade de executar o sistema completo
 - Sem dependência de infraestrutura externa, os testes rodam no CI sem banco de dados ou Redis reais
-- A coleção única resolve o problema de incompatibilidade entre .NET 10 e o Kestrel .NET 3.1 sem comprometer a cobertura
+- A coleção única evita subir um servidor de teste por classe
 
 **Negativas:**
 
 - O EF Core InMemory não é um banco relacional, não aplica restrições de FK, unicidade ou comportamentos `ON DELETE`. Bugs relacionados a essas features do PostgreSQL não são detectados
 - A execução sequencial (coleção única) torna os testes de integração mais lentos que se rodassem em paralelo
-- O projeto mantém dois target frameworks diferentes no repositório (3.1 e 10.0), exigindo que o CI instale ambos os SDKs
 
 ---
 
@@ -113,4 +112,4 @@ public class IntegrationTestsCollection : ICollectionFixture<TaskManagerFactory>
 
 ---
 
-*ADR-011 última revisão em 2026-05-19*
+*ADR-011 última revisão em 2026-12-13*

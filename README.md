@@ -7,7 +7,7 @@ Gerenciador de tarefas full-stack com Kanban board, drag-and-drop e autenticaç�
 | Camada      | Stack                                                                     |
 |-------------|---------------------------------------------------------------------------|
 | Frontend    | React 18 · Vite 5 · React Router DOM 6 · @hello-pangea/dnd · react-hot-toast · Axios |
-| Backend     | C# .NET (netcoreapp3.1) · Clean Architecture · EF Core 3.1 · BCrypt.Net  |
+| Backend     | C# · .NET 10 (LTS) · Clean Architecture · EF Core 10 · BCrypt.Net  |
 | Banco       | PostgreSQL 16                                                             |
 | Cache       | Redis 7 (cache distribuído de dados de usuário)                          |
 | Auth        | JWT Bearer (HMAC-SHA256 · access token 15 min · refresh token 7 dias)    |
@@ -81,7 +81,7 @@ O `Startup.cs` registra todas as dependências via injeção de dependência do 
 
 ### Para rodar em modo desenvolvimento (sem Docker)
 
-- [.NET 3.1 SDK](https://learn.microsoft.com/en-us/dotnet/core/install/linux-ubuntu) instalado no WSL
+- [.NET 10 SDK](https://learn.microsoft.com/en-us/dotnet/core/install/linux-ubuntu) instalado no WSL
 - [Node.js](https://github.com/nvm-sh/nvm) ≥ 18 instalado no WSL (recomendado via `nvm`)
 - PostgreSQL acessível (local no WSL ou via Docker)
 - Redis acessível (local no WSL ou via Docker)
@@ -125,12 +125,10 @@ cd backend
 # Restaurar pacotes
 dotnet restore
 
-# Criar migration inicial (apenas na primeira vez)
-dotnet ef migrations add InitialCreate \
-  --project TaskManager.Infrastructure \
-  --startup-project TaskManager.API
+# Instalar a ferramenta do EF Core (apenas na primeira vez)
+dotnet tool install --global dotnet-ef --version "10.0.*"
 
-# Aplicar migration
+# Aplicar as migrations
 dotnet ef database update \
   --project TaskManager.Infrastructure \
   --startup-project TaskManager.API

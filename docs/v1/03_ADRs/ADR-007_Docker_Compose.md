@@ -13,7 +13,7 @@ O sistema é composto por cinco serviços interdependentes que precisam ser orqu
 1. **PostgreSQL** banco de dados relacional
 2. **Redis** cache distribuído
 3. **db-migrate** init container para migrations
-4. **api** backend .NET Core
+4. **api** backend .NET
 5. **frontend** Nginx + SPA React
 
 Esses serviços precisam subir em ordem específica, com verificação de saúde, e serem configuráveis de forma diferente entre os ambientes de desenvolvimento e produção.

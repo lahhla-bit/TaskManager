@@ -93,7 +93,7 @@ O Nginx propaga o IP do cliente para a API via `proxy_set_header X-Real-IP $remo
 | Alternativa | Motivo da rejeição |
 |---|---|
 | Rate limiting no Nginx | Configuração mais simples para casos básicos, mas não oferece regras por endpoint com a mesma granularidade. Logs de bloqueio menos integrados com a API |
-| ASP.NET Core Rate Limiting nativo (.NET 7+) | Disponível apenas no .NET 7+; o projeto está em .NET Core 3.1 |
+| ASP.NET Core Rate Limiting nativo (.NET 7+) | Indisponível quando a decisão foi tomada (projeto em .NET Core 3.1). Com a migração para .NET 10, passa a ser uma opção viável |
 | Sem rate limiting | Inaceitável. Expõe endpoints de autenticação a força bruta sem nenhuma proteção |
 
 ---
