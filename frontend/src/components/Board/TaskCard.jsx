@@ -22,13 +22,13 @@ export default function TaskCard({ task, index }) {
 
   return (
     <>
-      <Draggable draggableId={task.id} index={index}>
+      <Draggable draggableId={task.id} index={index} isDragDisabled={!task.canEdit}>
         {(provided, snapshot) => (
           <div
             ref={provided.innerRef}
             {...provided.draggableProps}
             {...provided.dragHandleProps}
-            className={`card card--${statusKey}${snapshot.isDragging ? ' card--dragging' : ''}`}
+            className={`card card--${statusKey}${snapshot.isDragging ? ' card--dragging' : ''}${task.canEdit ? '' : ' card--readonly'}`}
           >
             <p className="card__title">{task.title}</p>
 
@@ -41,22 +41,24 @@ export default function TaskCard({ task, index }) {
                 {STATUS_LABEL[task.statusValue]}
               </span>
 
-              <div className="card__actions">
-                <button
-                  className="btn-icon btn-icon--edit"
-                  title="Editar"
-                  onClick={(e) => { e.stopPropagation(); setEditing(true) }}
-                >
-                  ✏️
-                </button>
-                <button
-                  className="btn-icon btn-icon--delete"
-                  title="Excluir"
-                  onClick={(e) => { e.stopPropagation(); setConfirming(true) }}
-                >
-                  🗑️
-                </button>
-              </div>
+              {task.canEdit && (
+                <div className="card__actions">
+                  <button
+                    className="btn-icon btn-icon--edit"
+                    title="Editar"
+                    onClick={(e) => { e.stopPropagation(); setEditing(true) }}
+                  >
+                    ✏️
+                  </button>
+                  <button
+                    className="btn-icon btn-icon--delete"
+                    title="Excluir"
+                    onClick={(e) => { e.stopPropagation(); setConfirming(true) }}
+                  >
+                    🗑️
+                  </button>
+                </div>
+              )}
             </div>
 
             <div style={{ marginTop: 6, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>

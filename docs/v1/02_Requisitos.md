@@ -70,18 +70,21 @@
 
 - O sistema deve permitir a atualização do título, da descrição e do status de uma tarefa existente em uma única operação
 - Todos os campos são obrigatórios na atualização completa
+- Apenas quem criou a tarefa pode realizar esta operação. Caso contrário, retorna HTTP 403 (ver RN-002)
 
 ### RF-009 — Atualização de Status (Drag-and-Drop)
 
 - O sistema deve permitir a atualização isolada do status de uma tarefa sem modificar título ou descrição
 - Este endpoint é utilizado pelo frontend no evento de drag-and-drop entre colunas Kanban
 - O status deve ser um valor inteiro válido: 0 (Novo), 1 (Em Andamento) ou 2 (Finalizado)
+- Apenas quem criou a tarefa pode realizar esta operação. Caso contrário, retorna HTTP 403 (ver RN-002)
 
 ### RF-010 — Exclusão de Tarefa
 
 - O sistema deve permitir a exclusão permanente de uma tarefa pelo seu ID
 - A exclusão deve ser confirmada pelo usuário via modal de confirmação no frontend antes de a requisição ser enviada
 - A operação é irreversível e retorna HTTP 204 em caso de sucesso
+- Apenas quem criou a tarefa pode realizar esta operação. Caso contrário, retorna HTTP 403 (ver RN-002)
 
 ### RF-011 — Interface Kanban
 
@@ -216,9 +219,9 @@
 | GET | `/api/tasks` | JWT | Listar tarefas paginadas com filtro opcional por status | 200 `PagedResult<TaskDto>` / 401 |
 | GET | `/api/tasks/{id}` | JWT | Buscar tarefa por ID | 200 `TaskDto` / 401 / 404 |
 | POST | `/api/tasks` | JWT | Criar nova tarefa | 201 `TaskDto` / 400 / 401 |
-| PUT | `/api/tasks/{id}` | JWT | Atualizar tarefa completa | 200 `TaskDto` / 400 / 401 / 404 |
-| PATCH | `/api/tasks/{id}/status` | JWT | Atualizar apenas o status | 200 `TaskDto` / 400 / 401 / 404 |
-| DELETE | `/api/tasks/{id}` | JWT | Excluir tarefa | 204 / 401 / 404 |
+| PUT | `/api/tasks/{id}` | JWT | Atualizar tarefa completa | 200 `TaskDto` / 400 / 401 / 403 / 404 |
+| PATCH | `/api/tasks/{id}/status` | JWT | Atualizar apenas o status | 200 `TaskDto` / 400 / 401 / 403 / 404 |
+| DELETE | `/api/tasks/{id}` | JWT | Excluir tarefa | 204 / 401 / 403 / 404 |
 
 ### Estruturas de Dados
 
@@ -243,7 +246,8 @@
   "statusValue": 1,
   "createdAt": "2026-05-14T19:00:00Z",
   "updatedAt": "2026-05-14T20:30:00Z",
-  "createdByUsername": "lais.c"
+  "createdByUsername": "lais.c",
+  "canEdit": true
 }
 ```
 
@@ -287,10 +291,12 @@ O campo `status` é um enumerador inteiro com três valores possíveis:
 
 Qualquer transição entre os três estados é permitida, em qualquer direção.
 
-### RN-002 Visibilidade de Tarefas
+### RN-002 Visibilidade e Permissões de Tarefas
 
-Atualmente, todas as tarefas são visíveis para qualquer usuário autenticado, independentemente de quem as criou.<br/>
-O campo `created_by_user_id` registra o autor para fins de auditoria e exibição, mas não restringe o acesso.
+Todas as tarefas são visíveis para qualquer usuário autenticado, independentemente de quem as criou.<br/>
+O campo `created_by_user_id` registra o autor, e somente ele pode editar, mover ou excluir a tarefa. Para os demais, a API responde HTTP 403.<br/>
+Tarefas sem autor (anteriores ao vínculo, ou cujo usuário foi excluído) podem ser alteradas por qualquer usuário autenticado.<br/>
+O campo `canEdit` do `TaskDto` informa ao frontend se o usuário atual tem essa permissão.
 
 
 ### RN-003 Ciclo de Vida do Refresh Token

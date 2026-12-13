@@ -134,6 +134,7 @@ body {
 .card__desc { font-size: .82rem; color: var(--text-muted); margin-bottom: 10px; word-break: break-word; line-height: 1.45; }
 .card__footer { display: flex; align-items: center; justify-content: space-between; }
 .card__date { font-size: .74rem; color: var(--text-muted); }
+.card--readonly { cursor: default; }
 .card__actions { display: flex; gap: 4px; opacity: 0; transition: opacity .15s; }
 .card:hover .card__actions { opacity: 1; }
 .btn-icon {

@@ -31,8 +31,8 @@ export default function Board() {
       await updateTaskStatus(draggableId, newStatus)
       const labels = { 0: 'Novo', 1: 'Em Andamento', 2: 'Finalizado' }
       toast.success(`Movido para ${labels[newStatus]}`)
-    } catch {
-      toast.error('Erro ao mover tarefa')
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Erro ao mover tarefa')
     }
   }
 

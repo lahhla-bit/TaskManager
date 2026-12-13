@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
+using TaskManager.Application.Exceptions;
 
 namespace TaskManager.API.Middleware
 {
@@ -24,6 +25,12 @@ namespace TaskManager.API.Middleware
             try
             {
                 await _next(context);
+            }
+            catch (ForbiddenAccessException ex)
+            {
+                // Recusa esperada, não é falha da aplicação
+                _logger.LogWarning("Forbidden: {Method} {Path}", context.Request.Method, context.Request.Path);
+                await HandleExceptionAsync(context, ex);
             }
             catch (Exception ex)
             {
@@ -55,6 +62,10 @@ namespace TaskManager.API.Middleware
                 case UnauthorizedAccessException _:
                     statusCode = HttpStatusCode.Unauthorized;
                     message = "Unauthorized";
+                    break;
+                case ForbiddenAccessException _:
+                    statusCode = HttpStatusCode.Forbidden;
+                    message = exception.Message;
                     break;
                 case InvalidOperationException _:
                     statusCode = HttpStatusCode.Conflict;

@@ -453,6 +453,7 @@ sequenceDiagram
     BE->>BE: Valida JWT
     BE->>DB: SELECT * FROM tasks WHERE id = ?
     DB-->>BE: Tarefa encontrada
+    BE->>BE: Verifica se o usuário é o criador (senão, 403)
     BE->>DB: UPDATE tasks SET status=1, updated_at=NOW() WHERE id=?
     DB-->>BE: 1 linha afetada
     BE-->>FE: 200 OK {TaskDto atualizado}
@@ -477,6 +478,7 @@ sequenceDiagram
         BE->>BE: Valida JWT
         BE->>DB: SELECT * FROM tasks WHERE id = ?
         DB-->>BE: Tarefa encontrada
+        BE->>BE: Verifica se o usuário é o criador (senão, 403)
         BE->>DB: DELETE FROM tasks WHERE id = ?
         DB-->>BE: 1 linha afetada
         BE-->>FE: 204 No Content
@@ -755,7 +757,7 @@ O backend utiliza `AddDbContextPool` com limites definidos na connection string 
 | DT-002 | HTTPS não forçado no Nginx em produção | Alta | Aberto | Baixo — configuração Nginx + certificado TLS |
 | DT-003 | Refresh tokens sem limpeza automática de registros expirados | Baixa | Aberto | Baixo — job agendado ou TTL no banco |
 | DT-004 | Rate limiting em memória por instância — não funciona em deploy horizontal | Média | Aberto | Médio — substituir MemoryCache por Redis |
-| DT-005 | Tarefas visíveis para todos os usuários autenticados — sem isolamento por usuário | Média | Aberto | Médio — filtrar queries por `created_by_user_id` |
+| DT-005 | Tarefas alteráveis por qualquer usuário autenticado | Média | Resolvido (2026-12) | Edição e exclusão restritas ao criador — ver ADR-006. A leitura continua compartilhada por decisão |
 
 ---
 

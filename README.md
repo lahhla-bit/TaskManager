@@ -220,7 +220,8 @@ Os testes de integração usam `WebApplicationFactory` + EF Core InMemory e cobr
   "statusValue": 0,
   "createdAt": "2024-01-01T00:00:00Z",
   "updatedAt": "2024-01-02T00:00:00Z | null",
-  "createdByUsername": "string | null"
+  "createdByUsername": "string | null",
+  "canEdit": true
 }
 ```
 
@@ -313,7 +314,7 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 - Roteamento com React Router DOM (rota privada)
 - Cache distribuído de dados de usuário via Redis
 - Rate limiting por IP (AspNetCoreRateLimit)
-- Tarefas vinculadas ao usuário criador (`createdByUsername`)
+- Board compartilhado, com edição e exclusão restritas ao criador da tarefa
 - Logs estruturados com Serilog
 - Testes unitários (xUnit + Moq)
 - Testes de integração (WebApplicationFactory + EF Core InMemory)

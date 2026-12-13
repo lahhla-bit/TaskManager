@@ -209,6 +209,33 @@ namespace TaskManager.IntegrationTests.Tasks
         }
 
         [Fact]
+        public async Task ModificarTaskDeOutroUsuario_Retorna403_EPreservaATask()
+        {
+            var clientA = _factory.CreateClient();
+            var clientB = _factory.CreateClient();
+            clientA.WithAuth((await TestHelpers.RegisterAsync(clientA, $"dono_{Guid.NewGuid():N}")).Token);
+            clientB.WithAuth((await TestHelpers.RegisterAsync(clientB, $"outro_{Guid.NewGuid():N}")).Token);
+
+            var task = await (await clientA.PostJsonAsync("/api/tasks", new { Title = "Do A", Description = "" }))
+                .ReadJsonAsync<TaskDto>();
+            Assert.True(task.CanEdit);
+
+            var url = $"/api/tasks/{task.Id}";
+            var put = await clientB.PutJsonAsync(url, new { Title = "Invadida", Description = "", Status = 2 });
+            var patch = await clientB.PatchJsonAsync($"{url}/status", new { Status = 2 });
+            var delete = await clientB.DeleteAsync(url);
+
+            Assert.Equal(HttpStatusCode.Forbidden, put.StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, patch.StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, delete.StatusCode);
+
+            var vistaPorB = await (await clientB.GetAsync(url)).ReadJsonAsync<TaskDto>();
+            Assert.Equal("Do A", vistaPorB.Title);
+            Assert.Equal(0, vistaPorB.StatusValue);
+            Assert.False(vistaPorB.CanEdit);
+        }
+
+        [Fact]
         public async Task TaskCriadaPorUsuarioA_ExibeCreatedByUsernameCorreto_QuandoBuscadaPorUsuarioB()
         {
             var clientA = _factory.CreateClient();

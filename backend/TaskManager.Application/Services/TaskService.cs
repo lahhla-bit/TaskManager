@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using TaskManager.Application.DTOs;
+using TaskManager.Application.Exceptions;
 using TaskManager.Application.Interfaces;
 using TaskManager.Domain.Entities;
 using TaskManager.Domain.Enums;
@@ -27,7 +28,7 @@ namespace TaskManager.Application.Services
             _logger = logger;
         }
 
-        public async Task<PagedResult<TaskDto>> GetAllAsync(int page, int pageSize, int? status = null)
+        public async Task<PagedResult<TaskDto>> GetAllAsync(int page, int pageSize, Guid currentUserId, int? status = null)
         {
             _logger.LogInformation(
                 "Fetching tasks - Page: {Page}, PageSize: {PageSize}, Status: {Status}",
@@ -38,7 +39,7 @@ namespace TaskManager.Application.Services
 
             // O autor já vem no JOIN do repositório: resolver um a um aqui faria N+1
             // e, em paralelo, usaria o mesmo DbContext de forma concorrente.
-            var dtos = items.Select(t => MapToDto(t, t.CreatedBy?.Username)).ToList();
+            var dtos = items.Select(t => MapToDto(t, t.CreatedBy?.Username, currentUserId)).ToList();
 
             return new PagedResult<TaskDto>
             {
@@ -49,11 +50,11 @@ namespace TaskManager.Application.Services
             };
         }
 
-        public async Task<TaskDto> GetByIdAsync(Guid id)
+        public async Task<TaskDto> GetByIdAsync(Guid id, Guid currentUserId)
         {
             _logger.LogInformation("Fetching task by id: {Id}", id);
             var task = await _taskRepository.GetByIdAsync(id);
-            return task != null ? await MapToDtoAsync(task) : null;
+            return task != null ? await MapToDtoAsync(task, currentUserId) : null;
         }
 
         public async Task<TaskDto> CreateAsync(CreateTaskDto dto, Guid createdByUserId)
@@ -62,10 +63,10 @@ namespace TaskManager.Application.Services
             var task = new TaskItem(dto.Title, dto.Description, createdByUserId);
             var created = await _taskRepository.CreateAsync(task);
             _logger.LogInformation("Task created with id: {Id}", created.Id);
-            return await MapToDtoAsync(created);
+            return await MapToDtoAsync(created, createdByUserId);
         }
 
-        public async Task<TaskDto> UpdateAsync(Guid id, UpdateTaskDto dto)
+        public async Task<TaskDto> UpdateAsync(Guid id, UpdateTaskDto dto, Guid currentUserId)
         {
             _logger.LogInformation("Updating task: {Id}", id);
             var task = await _taskRepository.GetByIdAsync(id);
@@ -76,14 +77,16 @@ namespace TaskManager.Application.Services
                 return null;
             }
 
+            EnsureCanModify(task, currentUserId);
+
             task.UpdateDetails(dto.Title, dto.Description);
             task.ChangeStatus((TaskItemStatus)dto.Status);
 
             var updated = await _taskRepository.UpdateAsync(task);
-            return await MapToDtoAsync(updated);
+            return await MapToDtoAsync(updated, currentUserId);
         }
 
-        public async Task<TaskDto> UpdateStatusAsync(Guid id, UpdateTaskStatusDto dto)
+        public async Task<TaskDto> UpdateStatusAsync(Guid id, UpdateTaskStatusDto dto, Guid currentUserId)
         {
             _logger.LogInformation("Updating status of task {Id} to {Status}", id, dto.Status);
             var task = await _taskRepository.GetByIdAsync(id);
@@ -94,12 +97,14 @@ namespace TaskManager.Application.Services
                 return null;
             }
 
+            EnsureCanModify(task, currentUserId);
+
             task.ChangeStatus((TaskItemStatus)dto.Status);
             var updated = await _taskRepository.UpdateAsync(task);
-            return await MapToDtoAsync(updated);
+            return await MapToDtoAsync(updated, currentUserId);
         }
 
-        public async Task<bool> DeleteAsync(Guid id)
+        public async Task<bool> DeleteAsync(Guid id, Guid currentUserId)
         {
             _logger.LogInformation("Deleting task: {Id}", id);
             var task = await _taskRepository.GetByIdAsync(id);
@@ -110,20 +115,28 @@ namespace TaskManager.Application.Services
                 return false;
             }
 
+            EnsureCanModify(task, currentUserId);
+
             await _taskRepository.DeleteAsync(id);
             return true;
         }
 
-        private async Task<TaskDto> MapToDtoAsync(TaskItem task)
+        private static void EnsureCanModify(TaskItem task, Guid currentUserId)
+        {
+            if (!task.CanBeModifiedBy(currentUserId))
+                throw new ForbiddenAccessException("Apenas quem criou a tarefa pode alterá-la ou excluí-la");
+        }
+
+        private async Task<TaskDto> MapToDtoAsync(TaskItem task, Guid currentUserId)
         {
             string username = null;
             if (task.CreatedByUserId.HasValue)
                 username = await _userCache.GetUsernameByIdAsync(task.CreatedByUserId.Value);
 
-            return MapToDto(task, username);
+            return MapToDto(task, username, currentUserId);
         }
 
-        private static TaskDto MapToDto(TaskItem task, string username) =>
+        private static TaskDto MapToDto(TaskItem task, string username, Guid currentUserId) =>
             new TaskDto
             {
                 Id = task.Id,
@@ -133,7 +146,8 @@ namespace TaskManager.Application.Services
                 StatusValue = (int)task.Status,
                 CreatedAt = task.CreatedAt,
                 UpdatedAt = task.UpdatedAt,
-                CreatedByUsername = username
+                CreatedByUsername = username,
+                CanEdit = task.CanBeModifiedBy(currentUserId)
             };
     }
 }

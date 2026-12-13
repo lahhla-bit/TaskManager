@@ -38,6 +38,10 @@ namespace TaskManager.Application.DTOs
         /// <summary>Nome de usuário de quem criou a tarefa. Nulo para tarefas antigas sem vínculo.</summary>
         /// <example>joao.silva</example>
         public string CreatedByUsername { get; set; }
+
+        /// <summary>Indica se o usuário autenticado pode editar, mover ou excluir a tarefa.</summary>
+        /// <example>true</example>
+        public bool CanEdit { get; set; }
     }
 
     /// <summary>Resultado paginado de uma consulta.</summary>

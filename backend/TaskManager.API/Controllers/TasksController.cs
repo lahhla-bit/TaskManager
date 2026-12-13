@@ -31,9 +31,14 @@ namespace TaskManager.API.Controllers
             _logger = logger;
         }
 
+        private Guid CurrentUserId =>
+            Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id)
+                ? id
+                : throw new UnauthorizedAccessException();
+
         /// <summary>Listar tarefas</summary>
         /// <remarks>
-        /// Retorna as tarefas do usuário autenticado de forma paginada.
+        /// Retorna as tarefas de todos os usuários de forma paginada. O campo <c>canEdit</c> indica quais o usuário autenticado pode alterar.
         /// Use o parâmetro <c>status</c> para filtrar por estado:
         ///
         /// Valor | Significado
@@ -59,7 +64,7 @@ namespace TaskManager.API.Controllers
             if (page < 1) page = 1;
             if (pageSize < 1 || pageSize > 100) pageSize = 20;
 
-            var result = await _taskService.GetAllAsync(page, pageSize, status);
+            var result = await _taskService.GetAllAsync(page, pageSize, CurrentUserId, status);
             return Ok(result);
         }
 
@@ -77,7 +82,7 @@ namespace TaskManager.API.Controllers
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<IActionResult> GetById([FromRoute] Guid id)
         {
-            var task = await _taskService.GetByIdAsync(id);
+            var task = await _taskService.GetByIdAsync(id, CurrentUserId);
 
             if (task == null)
                 return NotFound(new { error = "Tarefa não encontrada" });
@@ -101,11 +106,7 @@ namespace TaskManager.API.Controllers
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         public async Task<IActionResult> Create([FromBody] CreateTaskDto dto)
         {
-            var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
-            if (!Guid.TryParse(userIdClaim, out var userId))
-                return Unauthorized(new { error = "Token inválido" });
-
-            var created = await _taskService.CreateAsync(dto, userId);
+            var created = await _taskService.CreateAsync(dto, CurrentUserId);
             return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
         }
 
@@ -119,15 +120,17 @@ namespace TaskManager.API.Controllers
         /// <response code="200">Tarefa atualizada com sucesso.</response>
         /// <response code="400">Dados inválidos (ex.: título ausente ou status fora do intervalo 0–2).</response>
         /// <response code="401">Token JWT ausente ou inválido.</response>
+        /// <response code="403">A tarefa foi criada por outro usuário.</response>
         /// <response code="404">Nenhuma tarefa encontrada com o ID informado.</response>
         [HttpPut("{id:guid}")]
         [ProducesResponseType(typeof(TaskDto), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<IActionResult> Update([FromRoute] Guid id, [FromBody] UpdateTaskDto dto)
         {
-            var updated = await _taskService.UpdateAsync(id, dto);
+            var updated = await _taskService.UpdateAsync(id, dto, CurrentUserId);
 
             if (updated == null)
                 return NotFound(new { error = "Tarefa não encontrada" });
@@ -150,15 +153,17 @@ namespace TaskManager.API.Controllers
         /// <response code="200">Status atualizado com sucesso.</response>
         /// <response code="400">Valor de status inválido (deve ser 0, 1 ou 2).</response>
         /// <response code="401">Token JWT ausente ou inválido.</response>
+        /// <response code="403">A tarefa foi criada por outro usuário.</response>
         /// <response code="404">Nenhuma tarefa encontrada com o ID informado.</response>
         [HttpPatch("{id:guid}/status")]
         [ProducesResponseType(typeof(TaskDto), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<IActionResult> UpdateStatus([FromRoute] Guid id, [FromBody] UpdateTaskStatusDto dto)
         {
-            var updated = await _taskService.UpdateStatusAsync(id, dto);
+            var updated = await _taskService.UpdateStatusAsync(id, dto, CurrentUserId);
 
             if (updated == null)
                 return NotFound(new { error = "Tarefa não encontrada" });
@@ -173,14 +178,16 @@ namespace TaskManager.API.Controllers
         /// <param name="id">Identificador único da tarefa (UUID v4).</param>
         /// <response code="204">Tarefa excluída com sucesso. Nenhum conteúdo retornado.</response>
         /// <response code="401">Token JWT ausente ou inválido.</response>
+        /// <response code="403">A tarefa foi criada por outro usuário.</response>
         /// <response code="404">Nenhuma tarefa encontrada com o ID informado.</response>
         [HttpDelete("{id:guid}")]
         [ProducesResponseType(StatusCodes.Status204NoContent)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<IActionResult> Delete([FromRoute] Guid id)
         {
-            var deleted = await _taskService.DeleteAsync(id);
+            var deleted = await _taskService.DeleteAsync(id, CurrentUserId);
 
             if (!deleted)
                 return NotFound(new { error = "Tarefa não encontrada" });
