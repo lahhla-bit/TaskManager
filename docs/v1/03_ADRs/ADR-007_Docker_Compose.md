@@ -55,16 +55,16 @@ graph TB
 
 | Ambiente | Estratégia |
 |---|---|
-| Desenvolvimento | Valores padrão hardcoded no `docker-compose.yml` (senhas e chaves não sensíveis) |
+| Desenvolvimento | Chave JWT obrigatória no arquivo `.env`, não versionado. Senha padrão do banco no `docker-compose.yml`, com a porta restrita a `127.0.0.1` |
 | Produção | Valores injetados via variáveis de ambiente do shell do servidor |
 
-O arquivo `docker-compose.prod.yml` nunca contém valores literais de secrets, apenas referências via `${VAR_NAME}`:
+O arquivo `docker-compose.prod.yml` nunca contém valores literais de secrets, apenas referências via `${VAR_NAME:?mensagem}`, que interrompem a subida se a variável não estiver definida:
 
 ```yaml
 api:
   environment:
-    Jwt__Key: ${JWT_KEY}
-    ConnectionStrings__DefaultConnection: "...Password=${DB_PASSWORD}..."
+    Jwt__Key: ${JWT_KEY:?defina JWT_KEY}
+    ConnectionStrings__DefaultConnection: "...Password=${DB_PASSWORD:?defina DB_PASSWORD}..."
 ```
 
 ### Volumes e Persistência

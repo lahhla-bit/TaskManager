@@ -8,8 +8,6 @@ namespace TaskManager.IntegrationTests.Infrastructure
 {
     public class MigrationsTests
     {
-        // Uma migration sem [Migration] (gerado no .Designer.cs) é ignorada em silêncio pelo EF.
-        // Os demais testes usam o provider InMemory, que não executa migrations.
         [Fact]
         public void TodasAsMigrations_SaoDescobertasPeloEf()
         {

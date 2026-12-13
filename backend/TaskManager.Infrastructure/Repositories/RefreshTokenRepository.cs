@@ -17,10 +17,10 @@ namespace TaskManager.Infrastructure.Repositories
             _context = context;
         }
 
-        public async Task<RefreshToken> GetByTokenAsync(string token) =>
+        public async Task<RefreshToken> GetByTokenHashAsync(string tokenHash) =>
             await _context.RefreshTokens
                 .Include(r => r.User)
-                .FirstOrDefaultAsync(r => r.Token == token);
+                .FirstOrDefaultAsync(r => r.TokenHash == tokenHash);
 
         public async Task<RefreshToken> CreateAsync(RefreshToken refreshToken)
         {

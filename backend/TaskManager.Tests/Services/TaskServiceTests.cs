@@ -275,8 +275,6 @@ namespace TaskManager.Tests.Services
             Assert.Equal(TaskItemStatus.InProgress, capturedTask.Status);
         }
 
-        // Autorização
-
         [Fact]
         public async Task Modificar_TarefaDeOutroUsuario_LancaForbiddenSemPersistir()
         {

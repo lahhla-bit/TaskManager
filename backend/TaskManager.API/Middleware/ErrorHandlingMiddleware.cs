@@ -28,7 +28,6 @@ namespace TaskManager.API.Middleware
             }
             catch (ForbiddenAccessException ex)
             {
-                // Recusa esperada, não é falha da aplicação
                 _logger.LogWarning("Forbidden: {Method} {Path}", context.Request.Method, context.Request.Path);
                 await HandleExceptionAsync(context, ex);
             }

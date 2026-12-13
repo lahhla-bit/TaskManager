@@ -11,9 +11,11 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using TaskManager.API.Middleware;
+using TaskManager.API.Options;
 using TaskManager.Application.Interfaces;
 using TaskManager.Application.Services;
 using TaskManager.Domain.Interfaces;
@@ -63,20 +65,24 @@ namespace TaskManager.API
             services.AddScoped<IAuthService, AuthService>();
 
             // JWT Authentication
-            var jwtKey = Configuration["Jwt:Key"]
-                ?? throw new InvalidOperationException("JWT Key not configured");
+            services.AddOptions<JwtOptions>()
+                .Bind(Configuration.GetSection(JwtOptions.Section))
+                .Validate(o => o.HasValidKey(), "Configure Jwt:Key (variável Jwt__Key) com pelo menos 32 caracteres.")
+                .ValidateOnStart();
 
-            services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-                .AddJwtBearer(options =>
+            services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
+            services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+                .Configure<IOptions<JwtOptions>>((options, jwtOptions) =>
                 {
+                    var jwt = jwtOptions.Value;
                     options.TokenValidationParameters = new TokenValidationParameters
                     {
                         ValidateIssuerSigningKey = true,
-                        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)),
+                        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.Key)),
                         ValidateIssuer = true,
-                        ValidIssuer = Configuration["Jwt:Issuer"],
+                        ValidIssuer = jwt.Issuer,
                         ValidateAudience = true,
-                        ValidAudience = Configuration["Jwt:Audience"],
+                        ValidAudience = jwt.Audience,
                         ValidateLifetime = true,
                         ClockSkew = TimeSpan.Zero
                     };

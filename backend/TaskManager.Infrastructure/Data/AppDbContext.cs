@@ -48,13 +48,13 @@ namespace TaskManager.Infrastructure.Data
                 entity.ToTable("refresh_tokens");
                 entity.HasKey(e => e.Id);
                 entity.Property(e => e.Id).HasColumnName("id");
-                entity.Property(e => e.Token).HasColumnName("token").HasMaxLength(512).IsRequired();
+                entity.Property(e => e.TokenHash).HasColumnName("token_hash").HasMaxLength(64).IsRequired();
                 entity.Property(e => e.UserId).HasColumnName("user_id").IsRequired();
                 entity.Property(e => e.ExpiresAt).HasColumnName("expires_at").IsRequired();
                 entity.Property(e => e.LastUsedAt).HasColumnName("last_used_at").IsRequired();
                 entity.Property(e => e.IsRevoked).HasColumnName("is_revoked").IsRequired();
                 entity.Property(e => e.CreatedAt).HasColumnName("created_at").IsRequired();
-                entity.HasIndex(e => e.Token).IsUnique();
+                entity.HasIndex(e => e.TokenHash).IsUnique();
                 entity.HasIndex(e => e.UserId);
                 entity.HasOne(e => e.User)
                       .WithMany()

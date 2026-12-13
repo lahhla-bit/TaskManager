@@ -94,8 +94,14 @@ O `Startup.cs` registra todas as dependências via injeção de dependência do 
 
 ```bash
 # Na raiz do projeto (dentro do WSL)
+
+# Apenas na primeira vez: gera a chave do JWT (o .env não é versionado)
+echo "JWT_KEY=$(openssl rand -base64 48)" > .env
+
 docker compose up --build
 ```
+
+API, Postgres e Redis ficam acessíveis apenas na própria máquina (`127.0.0.1`). O acesso externo passa pelo Nginx.
 
 O Docker Compose sobe os seguintes serviços na ordem correta:
 
@@ -253,7 +259,7 @@ Os testes de integração usam `WebApplicationFactory` + EF Core InMemory e cobr
 O fluxo de autenticacao usa dois tokens:
 
 - **Access token (JWT)** — validade de **15 minutos**. Enviado no header `Authorization: Bearer {token}`.
-- **Refresh token** — token opaco persistido no banco. Expira por **inatividade de 15 minutos** ou após **7 dias absolutos**. Use `POST /api/auth/refresh` para obter um novo par de tokens antes do access token vencer.
+- **Refresh token** — token opaco, do qual o banco guarda apenas o hash SHA-256. Expira por **inatividade de 15 minutos** ou após **7 dias absolutos**. Use `POST /api/auth/refresh` para obter um novo par de tokens antes do access token vencer.
 
 A rotacao de refresh token e automatica: a cada chamada a `/refresh`, o token anterior e invalidado e um novo par e emitido. Sempre armazene o token mais recente.
 
@@ -283,7 +289,7 @@ Em produção (Docker), os logs ficam no bind mount `./logs` mapeado para `/app/
 | `Jwt__Audience`                        | Audience do token                           |
 | `AllowedOrigins__0`                    | URL do frontend (CORS)                      |
 
-> !! Em produção, substitua `Jwt__Key` por um valor secreto seguro. Use `docker-compose.prod.yml` com as variáveis de ambiente definidas no servidor.
+> A API não inicia sem uma `Jwt__Key` de pelo menos 32 caracteres. No Docker, ela vem de `JWT_KEY`, no arquivo `.env` (veja `.env.example`). Em produção, use `docker-compose.prod.yml` com as variáveis de ambiente definidas no servidor.
 
 ---
 

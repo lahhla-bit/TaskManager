@@ -17,7 +17,7 @@ Além disso, os demais endpoints da API também precisavam de proteção contra 
 
 ## Decisão
 
-O rate limiting por IP foi implementado com a biblioteca open-source **AspNetCoreRateLimit 4.0.2**.
+O rate limiting por IP foi implementado com a biblioteca open-source **AspNetCoreRateLimit 5.0.0**.
 
 ### Regras configuradas
 
@@ -69,6 +69,8 @@ O header `RealIpHeader: X-Real-IP` é configurado para que o rate limiting utili
 
 O Nginx propaga o IP do cliente para a API via `proxy_set_header X-Real-IP $remote_addr`.
 
+Como a API confia nesse header, um cliente com acesso direto a ela poderia forjá-lo e burlar o limite. Por isso, o Docker Compose publica a porta 8080 apenas em `127.0.0.1`, e o acesso externo passa sempre pelo Nginx, que sobrescreve o header.
+
 ---
 
 ## Consequências
@@ -98,4 +100,4 @@ O Nginx propaga o IP do cliente para a API via `proxy_set_header X-Real-IP $remo
 
 ---
 
-*ADR-009 última revisão em 2026-05-19*
+*ADR-009 última revisão em 2026-12-13*

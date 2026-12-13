@@ -95,9 +95,12 @@ namespace TaskManager.IntegrationTests.Auth
         }
 
         [Fact]
-        public async Task Login_UsuarioInexistente_Retorna404()
+        public async Task Login_UsuarioInexistente_RespondeIgualASenhaErrada()
         {
             var client = _factory.CreateClient();
+            var username = $"existe_{Guid.NewGuid():N}";
+            await TestHelpers.RegisterAsync(client, username);
+            var senhaErrada = await client.PostJsonAsync("/api/auth/login", new { Username = username, Password = "errada" });
 
             var response = await client.PostJsonAsync("/api/auth/login", new
             {
@@ -105,7 +108,8 @@ namespace TaskManager.IntegrationTests.Auth
                 Password = "qualquersenha"
             });
 
-            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+            Assert.Equal(await senhaErrada.Content.ReadAsStringAsync(), await response.Content.ReadAsStringAsync());
         }
 
         // Proteção por JWT

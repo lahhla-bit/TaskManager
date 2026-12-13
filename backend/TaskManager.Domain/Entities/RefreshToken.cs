@@ -5,7 +5,7 @@ namespace TaskManager.Domain.Entities
     public class RefreshToken
     {
         public Guid Id { get; private set; }
-        public string Token { get; private set; } = string.Empty;
+        public string TokenHash { get; private set; } = string.Empty;
         public Guid UserId { get; private set; }
         public DateTime ExpiresAt { get; private set; }
         public DateTime LastUsedAt { get; private set; }
@@ -16,10 +16,10 @@ namespace TaskManager.Domain.Entities
 
         protected RefreshToken() { }
 
-        public RefreshToken(string token, Guid userId, DateTime expiresAt)
+        public RefreshToken(string tokenHash, Guid userId, DateTime expiresAt)
         {
             Id = Guid.NewGuid();
-            Token = token;
+            TokenHash = tokenHash;
             UserId = userId;
             ExpiresAt = expiresAt;
             LastUsedAt = DateTime.UtcNow;

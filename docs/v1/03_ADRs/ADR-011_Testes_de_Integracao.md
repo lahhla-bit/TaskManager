@@ -54,7 +54,7 @@ graph TD
 - Registro com username duplicado retorna 409
 - Login com credenciais válidas retorna 200
 - Login com senha incorreta retorna 401
-- Login com usuário inexistente retorna 404
+- Login com usuário inexistente responde igual a senha errada (401)
 
 **`RefreshTokenIntegrationTests`:**
 - Refresh com token válido retorna 200 com novo par de tokens (rotação verificada)

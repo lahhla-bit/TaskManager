@@ -271,7 +271,7 @@ erDiagram
 
     refresh_tokens {
         id uuid PK
-        token varchar(512) UK "NOT NULL"
+        token_hash varchar(64) UK "NOT NULL"
         user_id uuid FK "NOT NULL"
         expires_at timestamptz "NOT NULL"
         last_used_at timestamptz "NOT NULL"
@@ -291,7 +291,7 @@ erDiagram
 | `tasks` | `status` | B-Tree | Filtro por coluna Kanban |
 | `tasks` | `created_at` | B-Tree | Ordenação cronológica |
 | `tasks` | `created_by_user_id` | B-Tree | Join com tabela de usuários |
-| `refresh_tokens` | `token` | UNIQUE | Lookup por token opaco |
+| `refresh_tokens` | `token_hash` | UNIQUE | Lookup pelo SHA-256 do token opaco |
 | `refresh_tokens` | `user_id` | B-Tree | Revogação de tokens por usuário |
 
 ### Comportamento de Exclusão em Cascata
@@ -323,7 +323,7 @@ sequenceDiagram
     DB-->>BE: Usuário criado
     BE->>BE: Gera JWT (HS256, expiry 15 min)
     BE->>BE: Gera refresh token (64 bytes aleatórios, base64)
-    BE->>DB: INSERT INTO refresh_tokens (token, user_id, expires_at = +7d)
+    BE->>DB: INSERT INTO refresh_tokens (token_hash, user_id, expires_at = +7d)
     DB-->>BE: Refresh token armazenado
     BE-->>FE: 201 Created {token, refreshToken, username}
     FE->>FE: Armazena token e refreshToken no estado da aplicação
@@ -354,11 +354,8 @@ sequenceDiagram
         BE-->>FE: 200 OK {token, refreshToken, username}
         FE->>FE: Armazena tokens no estado
         FE->>U: Redireciona para o quadro Kanban
-    else Senha incorreta
-        BE-->>FE: 401 Unauthorized {error: "Senha incorreta"}
-        FE->>U: Exibe mensagem de erro
-    else Usuário não encontrado
-        BE-->>FE: 404 Not Found {error: "Usuário não encontrado"}
+    else Usuário inexistente ou senha incorreta
+        BE-->>FE: 401 Unauthorized {error: "Usuário ou senha inválidos"}
         FE->>U: Exibe mensagem de erro
     end
 ```
@@ -376,14 +373,14 @@ sequenceDiagram
 
     FE->>NG: POST /api/auth/refresh {refreshToken}
     NG->>BE: POST /api/auth/refresh (proxy)
-    BE->>DB: SELECT * FROM refresh_tokens WHERE token = ?
+    BE->>DB: SELECT * FROM refresh_tokens WHERE token_hash = SHA256(token)
     DB-->>BE: Registro do refresh token
     BE->>BE: Verifica: não revogado + não expirado absolutamente + não inativo por 15 min
     alt Token válido
         BE->>DB: UPDATE refresh_tokens SET is_revoked = true (revoga o token antigo)
         BE->>BE: Gera novo JWT (15 min)
         BE->>BE: Gera novo refresh token (rotação)
-        BE->>DB: INSERT INTO refresh_tokens (novo token, expires_at = +7d)
+        BE->>DB: INSERT INTO refresh_tokens (hash do novo token, expires_at = +7d)
         DB-->>BE: Novo token armazenado
         BE-->>FE: 200 OK {token, refreshToken, username}
         FE->>FE: Substitui tokens armazenados pelos novos
@@ -404,7 +401,7 @@ sequenceDiagram
 
     U->>FE: Clica em Sair
     FE->>BE: POST /api/auth/revoke {refreshToken}
-    BE->>DB: SELECT * FROM refresh_tokens WHERE token = ?
+    BE->>DB: SELECT * FROM refresh_tokens WHERE token_hash = SHA256(token)
     DB-->>BE: Registro do refresh token
     BE->>DB: UPDATE refresh_tokens SET is_revoked = true
     DB-->>BE: 1 linha afetada

@@ -6,7 +6,6 @@ const api = axios.create({
   headers: { 'Content-Type': 'application/json' },
 })
 
-// Em /auth/*, 401 significa credenciais inválidas, e não sessão expirada
 const isAuthRequest = (config) => config?.url?.startsWith('/auth/')
 
 // Attach JWT em todos os requests
@@ -18,7 +17,6 @@ api.interceptors.request.use(async (config) => {
   return config
 })
 
-// Em 401, tenta renovar a sessão e repetir uma vez; se não der, volta para o login
 api.interceptors.response.use(
   (response) => response,
   async (error) => {
@@ -30,7 +28,6 @@ api.interceptors.response.use(
       if (token) return api({ ...config, retryToken: token })
     }
 
-    // Não derruba uma sessão nova, aberta enquanto esta requisição estava em andamento
     if (!getToken() || getToken() === config.sentToken) {
       clearSession()
       window.location.href = '/login'
