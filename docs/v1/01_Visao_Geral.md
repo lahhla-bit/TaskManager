@@ -217,7 +217,7 @@ graph TD
     end
 
     subgraph APILayer["Camada de Comunicação com API"]
-        AXIOS["axiosConfig.js<br/>Bearer token automático<br/>Interceptor 401 → logout<br/>Interceptor 403 → refresh token"]
+        AXIOS["axiosConfig.js<br/>Bearer token automático<br/>Renova o token durante o uso<br/>Interceptor 401 → refresh → logout"]
         AUTHAPI[authApi.js]
         TASKSAPI[tasksApi.js]
     end

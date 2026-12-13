@@ -2,6 +2,7 @@ import { createContext, useContext, useState, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { authApi } from '../api/authApi'
+import { endSession, getToken, saveSession } from '../api/session'
 
 const AuthContext = createContext(null)
 
@@ -10,14 +11,13 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(false)
   const navigate = useNavigate()
 
-  const isAuthenticated = !!localStorage.getItem('token')
+  const isAuthenticated = !!getToken()
 
   const login = useCallback(async (credentials) => {
     setLoading(true)
     try {
       const { data } = await authApi.login(credentials)
-      localStorage.setItem('token', data.token)
-      localStorage.setItem('username', data.username)
+      saveSession(data)
       setUsername(data.username)
       toast.success(`Bem-vindo, ${data.username}!`)
       navigate('/')
@@ -34,8 +34,7 @@ export function AuthProvider({ children }) {
     setLoading(true)
     try {
       const { data } = await authApi.register(credentials)
-      localStorage.setItem('token', data.token)
-      localStorage.setItem('username', data.username)
+      saveSession(data)
       setUsername(data.username)
       toast.success('Conta criada com sucesso!')
       navigate('/')
@@ -48,9 +47,8 @@ export function AuthProvider({ children }) {
     }
   }, [navigate])
 
-  const logout = useCallback(() => {
-    localStorage.removeItem('token')
-    localStorage.removeItem('username')
+  const logout = useCallback(async () => {
+    await endSession()
     setUsername(null)
     navigate('/login')
     toast.success('Até logo!')
