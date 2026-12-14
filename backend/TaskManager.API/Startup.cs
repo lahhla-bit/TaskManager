@@ -35,7 +35,6 @@ namespace TaskManager.API
 
         public void ConfigureServices(IServiceCollection services)
         {
-            // Rate limiting
             services.AddMemoryCache();
             services.Configure<IpRateLimitOptions>(Configuration.GetSection("IpRateLimiting"));
             services.AddSingleton<IIpPolicyStore, MemoryCacheIpPolicyStore>();
@@ -43,28 +42,23 @@ namespace TaskManager.API
             services.AddSingleton<IRateLimitConfiguration, RateLimitConfiguration>();
             services.AddSingleton<IProcessingStrategy, AsyncKeyLockProcessingStrategy>();
 
-            // Database
             services.AddDbContextPool<AppDbContext>(options =>
                 options.UseNpgsql(Configuration.GetConnectionString("DefaultConnection")));
 
-            // Repositories
             services.AddScoped<ITaskRepository, TaskRepository>();
             services.AddScoped<IUserRepository, UserRepository>();
             services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
 
-            // Redis — cache distribuído para dados de usuário (TTL 30 min)
             services.AddStackExchangeRedisCache(options =>
             {
                 options.Configuration = Configuration.GetConnectionString("Redis");
                 options.InstanceName = "taskmanager:";
             });
 
-            // Services
             services.AddScoped<IUserCacheService, UserCacheService>();
             services.AddScoped<ITaskService, TaskService>();
             services.AddScoped<IAuthService, AuthService>();
 
-            // JWT Authentication
             services.AddOptions<JwtOptions>()
                 .Bind(Configuration.GetSection(JwtOptions.Section))
                 .Validate(o => o.HasValidKey(), "Configure Jwt:Key (variável Jwt__Key) com pelo menos 32 caracteres.")
@@ -90,7 +84,6 @@ namespace TaskManager.API
 
             services.AddAuthorization();
 
-            // CORS
             services.AddCors(options =>
             {
                 options.AddPolicy("AllowFrontend", policy =>
@@ -103,7 +96,6 @@ namespace TaskManager.API
                 });
             });
 
-            // Controllers + Swagger
             services.AddControllers();
             services.AddSwaggerGen(c =>
             {
@@ -148,7 +140,6 @@ namespace TaskManager.API
 
         public void Configure(IApplicationBuilder app, IWebHostEnvironment env)
         {
-            // Auto-migrate database
             if (env.IsDevelopment())
             {
                 using var scope = app.ApplicationServices.CreateScope();
@@ -165,7 +156,6 @@ namespace TaskManager.API
                 }
             }
 
-            // Middleware pipeline
             app.UseIpRateLimiting();
             app.UseMiddleware<ErrorHandlingMiddleware>();
 

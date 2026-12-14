@@ -11,7 +11,7 @@ namespace TaskManager.API
         public static int Main(string[] args)
         {
             Log.Logger = new LoggerConfiguration()
-                .ConfigureErrorFileLogger()
+                .ConfigureLogging()
                 .CreateLogger();
 
             try

@@ -1,4 +1,4 @@
-# ADR-012 — Serilog para Logging Estruturado em Arquivo
+# ADR-012 — Serilog para Logging em Console e Arquivo
 
 **Status:** Aceito<br/>
 **Data:** 2026-05<br/>
@@ -17,21 +17,25 @@ Em cenários de diagnóstico de problemas em produção, acesso ao stdout exige 
 
 ## Decisão
 
-O **Serilog** foi adotado como provedor de logging estruturado, configurado com saída exclusiva para arquivo via rolling diário.
+O **Serilog** foi adotado como provedor de logging estruturado, com dois destinos: o console, com os eventos a partir de `Information`, e um arquivo com rolling diário, apenas com os erros.
+
+> **Atualização (2026-12):** a configuração original gravava somente erros e somente em arquivo. O console foi adicionado para que logins, recusas e alterações de tarefas fiquem visíveis em `docker compose logs`.
 
 ### Configuração implementada
 
 ```csharp
 Log.Logger = new LoggerConfiguration()
-    .MinimumLevel.Error()
-    .MinimumLevel.Override("Microsoft.EntityFrameworkCore", LogEventLevel.Error)
+    .MinimumLevel.Information()
+    .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
+    .MinimumLevel.Override("Microsoft.Hosting.Lifetime", LogEventLevel.Information)
     .Enrich.FromLogContext()
+    .WriteTo.Console(outputTemplate: ConsoleTemplate)
     .WriteTo.File(
         "logs/taskmanager-.txt",
+        restrictedToMinimumLevel: LogEventLevel.Error,
         rollingInterval: RollingInterval.Day,
         retainedFileCountLimit: 7,
-        outputTemplate:
-            "[{Timestamp:yyyy-MM-dd HH:mm:ss.fff} {Level:u3}] {Message:lj}{NewLine}{Exception}")
+        outputTemplate: FileTemplate)
     .CreateLogger();
 ```
 
@@ -39,17 +43,18 @@ Log.Logger = new LoggerConfiguration()
 
 | Parâmetro | Valor |
 |---|---|
-| Nível mínimo global | `Error` |
-| Nível mínimo EF Core | `Error` |
-| Destino | Arquivo em `logs/taskmanager-YYYYMMDD.txt` |
+| Nível mínimo no console | `Information` (`Warning` para os logs do framework) |
+| Nível mínimo no arquivo | `Error` |
+| Destinos | Console e arquivo em `logs/taskmanager-YYYYMMDD.txt` |
 | Rolling | Diário (um arquivo por dia) |
 | Retenção | 7 arquivos (7 dias) |
 | Template | `[timestamp nível] mensagem\nexception` |
+| Valores no console | Escapados como JSON (`{Message:j}`), para que um dado do usuário com quebra de linha não forje um registro |
 | Enriquecimento | `FromLogContext()` inclui propriedades adicionadas com `LogContext.PushProperty` |
 
 ### Acesso aos logs em produção
 
-Os logs são persistidos em `/app/logs/` dentro do contêiner da API.<br/>
+Os eventos ficam disponíveis com `docker compose logs api`. Os erros também são persistidos em `/app/logs/` dentro do contêiner da API.<br/>
 Um bind mount no Docker Compose mapeia esse diretório para `./logs` no host:
 
 ```yaml
@@ -70,7 +75,7 @@ Host.CreateDefaultBuilder(args)
     .ConfigureWebHostDefaults(...)
 ```
 
-Os logs internos do ASP.NET Core e do EF Core também são filtrados pelo nível `Error`, reduzindo o ruído nos arquivos de log.
+Os logs internos do ASP.NET Core e do EF Core são filtrados pelo nível `Warning`, reduzindo o ruído no console.
 
 ---
 
@@ -80,12 +85,12 @@ Os logs internos do ASP.NET Core e do EF Core também são filtrados pelo nível
 
 - Logs de erro persistidos em arquivo, acessíveis via bind mount Docker sem necessidade de acesso ao stdout do contêiner
 - Rolling diário com retenção de 7 dias gerencia automaticamente o espaço em disco
-- O nível `Error` filtra logs informativos desnecessários, mantendo os arquivos focados em problemas reais
+- O console mostra a atividade da aplicação, e o arquivo fica focado em problemas reais
 - Serilog é amplamente adotado no ecossistema .NET, com extensa documentação e suporte a múltiplos destinos (Elasticsearch, Seq, Splunk) sem alteração do código
 
 **Negativas:**
 
-- Logs apenas em nível `Error`. Eventos informativos de auditoria (logins, criações de tarefa) não são registrados em arquivo, presentes apenas em eventos `LogInformation` que passam pelo `Console` sink, não configurado aqui
+- Eventos informativos (logins, criações de tarefa) não são registrados em arquivo. No console, duram enquanto o contêiner existir
 - Logs em arquivo local não escalam para ambientes multi-instância, em múltiplas réplicas, os logs ficam em arquivos diferentes em cada contêiner
 - Para observabilidade avançada, seria necessário adicionar um sink centralizado (Seq, Loki, ELK), configuração atual é adequada para ambientes de pequeno porte
 
@@ -102,4 +107,4 @@ Os logs internos do ASP.NET Core e do EF Core também são filtrados pelo nível
 
 ---
 
-*ADR-012 última revisão em 2026-05-19*
+*ADR-012 última revisão em 2026-12-13*

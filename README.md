@@ -12,8 +12,8 @@ Gerenciador de tarefas full-stack com Kanban board, drag-and-drop e autenticaç�
 | Cache       | Redis 7 (cache distribuído de dados de usuário)                          |
 | Auth        | JWT Bearer (HMAC-SHA256 · access token 15 min · refresh token 7 dias)    |
 | Rate Limit  | AspNetCoreRateLimit (por IP)                                              |
-| Logs        | Serilog (console + arquivo rotacionado diariamente)                      |
-| Testes      | xUnit · Moq (unitários) · WebApplicationFactory + EF InMemory (integração) · Vitest + Testing Library (frontend) |
+| Logs        | Serilog (console + arquivo de erros com rotação diária)                      |
+| Testes      | xUnit · Moq (unitários) · WebApplicationFactory + Testcontainers (integração) · Vitest + Testing Library (frontend) |
 | Infra       | Docker · Docker Compose · Nginx · GitHub Actions (CI)                    |
 
 ---
@@ -25,8 +25,10 @@ taskmanager/
 ├── docker-compose.yml
 ├── docker-compose.prod.yml
 ├── docs/
-│   ├── ARCHITECTURE.md
 │   └── v1/
+│       ├── 01_Visao_Geral.md        # Arquitetura (C4), modelo de dados, fluxos, riscos
+│       ├── 02_Requisitos.md         # Requisitos, contratos da API, regras de negócio
+│       └── 03_ADRs/                 # Decisões de arquitetura
 ├── backend/
 │   ├── Dockerfile
 │   ├── TaskManager.sln
@@ -35,7 +37,7 @@ taskmanager/
 │   ├── TaskManager.Infrastructure/  # AppDbContext (EF Core), Repositórios, Migrations
 │   ├── TaskManager.API/             # Controllers, Middleware, Program.cs, Startup.cs
 │   ├── TaskManager.Tests/           # Testes unitários (xUnit + Moq)
-│   └── TaskManager.IntegrationTests/# Testes de integração (WebApplicationFactory + EF InMemory)
+│   └── TaskManager.IntegrationTests/# Testes de integração (WebApplicationFactory + Testcontainers)
 └── frontend/
     ├── Dockerfile
     ├── nginx.conf
@@ -60,15 +62,18 @@ taskmanager/
 
 ## Arquitetura — Clean Architecture
 
-```
-API (HTTP · Controllers · Middleware · Swagger)
- └── Application (casos de uso · AuthService · TaskService · UserCacheService · DTOs)
-      └── Domain (entidades · interfaces de repositório · enums)
-           └── Infrastructure (AppDbContext · EF Core · Repositórios · Migrations)
+```mermaid
+graph LR
+    API["API<br/>Controllers · Middleware · Swagger"] --> APP["Application<br/>Serviços · DTOs"]
+    API -.->|"registro de DI"| INFRA["Infrastructure<br/>EF Core · Repositórios · Migrations"]
+    APP --> DOM["Domain<br/>Entidades · Interfaces · Enums"]
+    INFRA --> DOM
 ```
 
-Cada camada só referencia a camada imediatamente abaixo — sem dependências cruzadas.
-O `Startup.cs` registra todas as dependências via injeção de dependência do ASP.NET Core.
+As dependências apontam para o **Domain**, que não conhece nenhuma outra camada. Ele define as interfaces de repositório, e a **Infrastructure** as implementa.
+A **API** só referencia a Infrastructure para registrar as implementações e aplicar as migrations em desenvolvimento, no `Startup.cs`.
+
+A visão completa está em [docs/v1/01_Visao_Geral.md](docs/v1/01_Visao_Geral.md), e as decisões, nos [ADRs](docs/v1/03_ADRs).
 
 ---
 
@@ -189,7 +194,7 @@ npm test
 npm run build
 ```
 
-Os testes de integração do backend usam `WebApplicationFactory` + EF Core InMemory e cobrem os fluxos de autenticação e CRUD de tarefas via HTTP real, sem dependência de banco externo.
+Os testes de integração do backend usam `WebApplicationFactory` com PostgreSQL e Redis reais, criados e removidos automaticamente pelo Testcontainers. Para rodá-los, basta ter o Docker em execução.
 
 ---
 
@@ -283,10 +288,10 @@ Para logout, chame `POST /api/auth/revoke` com o refresh token atual — ele ser
 
 Os logs são escritos via **Serilog** em dois destinos:
 
-- **Console** — formato compacto, colorido
-- **Arquivo** — `logs/taskmanager-YYYYMMDD.log`, rotação diária, retém 7 dias
+- **Console** — eventos a partir de `Information`. No Docker: `docker compose logs -f api`
+- **Arquivo** — apenas erros, em `logs/taskmanager-YYYYMMDD.txt`, com rotação diária e retenção de 7 dias
 
-Em produção (Docker), os logs ficam no bind mount `./logs` mapeado para `/app/logs` no container.
+No Docker, os arquivos ficam no bind mount `./logs` mapeado para `/app/logs` no container.
 
 ---
 
@@ -338,7 +343,7 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 - Board compartilhado, com edição e exclusão restritas ao criador da tarefa
 - Logs estruturados com Serilog
 - Testes unitários (xUnit + Moq)
-- Testes de integração (WebApplicationFactory + EF Core InMemory)
+- Testes de integração (WebApplicationFactory + PostgreSQL e Redis reais via Testcontainers)
 - Testes de frontend (Vitest + Testing Library)
 - Swagger/OpenAPI com autenticação JWT integrada
 - Docker Compose com init container para migrations (postgres + redis + migrator + api + frontend)

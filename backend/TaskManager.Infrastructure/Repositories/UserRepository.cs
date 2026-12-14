@@ -1,7 +1,9 @@
 using System;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using TaskManager.Domain.Entities;
+using TaskManager.Domain.Exceptions;
 using TaskManager.Domain.Interfaces;
 using TaskManager.Infrastructure.Data;
 
@@ -28,8 +30,20 @@ namespace TaskManager.Infrastructure.Repositories
         public async Task<User> CreateAsync(User user)
         {
             _context.Users.Add(user);
-            await _context.SaveChangesAsync();
+
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateException ex) when (IsUniqueViolation(ex))
+            {
+                throw new DuplicateUsernameException(ex);
+            }
+
             return user;
         }
+
+        private static bool IsUniqueViolation(DbUpdateException exception) =>
+            exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation };
     }
 }

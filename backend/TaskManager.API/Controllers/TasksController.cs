@@ -194,19 +194,5 @@ namespace TaskManager.API.Controllers
 
             return NoContent();
         }
-
-        // [HttpGet("test-error")]
-        // [AllowAnonymous]
-        // public IActionResult TestError([FromQuery] string type = "generic")
-        // {
-        //     throw type switch
-        //     {
-        //         "argument"    => new ArgumentException("Parâmetro inválido simulado"),
-        //         "notfound"    => new KeyNotFoundException("Recurso não encontrado simulado"),
-        //         "conflict"    => new InvalidOperationException("Conflito de estado simulado"),
-        //         "unauthorized"=> new UnauthorizedAccessException("Acesso negado simulado"),
-        //         _             => new Exception("Erro interno simulado")
-        //     };
-        // }
     }
 }

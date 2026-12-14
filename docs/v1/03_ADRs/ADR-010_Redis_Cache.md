@@ -63,7 +63,7 @@ redis:
 
 ### Integração com `IDistributedCache`
 
-O uso da abstração `IDistributedCache` (e não de `IConnectionMultiplexer` diretamente) é intencional: permite substituir o Redis por qualquer outro provedor de cache distribuído (SQL Server, NCache, etc.) sem alterar `UserCacheService`. Em testes de integração, a implementação InMemory da interface é usada automaticamente pelo `WebApplicationFactory`.
+O uso da abstração `IDistributedCache` (e não de `IConnectionMultiplexer` diretamente) é intencional: permite substituir o Redis por qualquer outro provedor de cache distribuído (SQL Server, NCache, etc.) sem alterar `UserCacheService`. Os testes de integração usam um Redis real, via Testcontainers.
 
 ---
 

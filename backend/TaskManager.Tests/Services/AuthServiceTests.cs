@@ -52,8 +52,6 @@ namespace TaskManager.Tests.Services
                 _loggerMock.Object);
         }
 
-        // Login
-
         [Fact]
         public async Task LoginAsync_WithValidCredentials_ShouldReturnToken()
         {
@@ -128,8 +126,6 @@ namespace TaskManager.Tests.Services
             var expected = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(result.RefreshToken)));
             Assert.Equal(expected, stored!.TokenHash);
         }
-
-        // Register
 
         [Fact]
         public async Task RegisterAsync_ShouldCreateUserAndReturnToken()

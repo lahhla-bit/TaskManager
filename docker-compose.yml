@@ -2,7 +2,6 @@ version: "3.9"
 
 services:
 
-  # PostgreSQL
   postgres:
     image: postgres:16-alpine
     container_name: taskmanager-db
@@ -21,7 +20,6 @@ services:
       timeout: 5s
       retries: 5
 
-  # Redis — cache distribuído para dados de usuário
   redis:
     image: redis:7-alpine
     container_name: taskmanager-redis
@@ -35,7 +33,6 @@ services:
       timeout: 5s
       retries: 5
 
-  # Init container — runs EF Core migrations and exits before the API starts
   db-migrate:
     build:
       context: ./backend
@@ -49,7 +46,6 @@ services:
         condition: service_healthy
     restart: "no"
 
-  # .NET API
   api:
     build:
       context: ./backend
@@ -75,7 +71,6 @@ services:
     volumes:
       - ./logs:/app/logs
 
-  # React Frontend
   frontend:
     build:
       context: ./frontend

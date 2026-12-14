@@ -94,15 +94,13 @@ namespace TaskManager.Application.Services
         {
             var stored = await _refreshTokenRepository.GetByTokenHashAsync(HashToken(token));
 
-            if (stored is null || !stored.IsActive(InactivityMinutes))
+            if (stored is null
+                || !stored.IsActive(InactivityMinutes)
+                || !await _refreshTokenRepository.TryRevokeAsync(stored.Id))
             {
                 _logger.LogWarning("Invalid or expired refresh token used");
                 return null;
             }
-
-            // Rotação: revogar o token antigo e emitir um novo par
-            stored.Revoke();
-            await _refreshTokenRepository.UpdateAsync(stored);
 
             var newAccessToken = GenerateJwtToken(stored.User);
             var newRefreshToken = await CreateRefreshTokenAsync(stored.UserId);
@@ -121,11 +119,8 @@ namespace TaskManager.Application.Services
         {
             var stored = await _refreshTokenRepository.GetByTokenHashAsync(HashToken(token));
 
-            if (stored is null || stored.IsRevoked)
+            if (stored is null || !await _refreshTokenRepository.TryRevokeAsync(stored.Id))
                 return false;
-
-            stored.Revoke();
-            await _refreshTokenRepository.UpdateAsync(stored);
 
             _logger.LogInformation("Refresh token revoked for user: {UserId}", stored.UserId);
             return true;

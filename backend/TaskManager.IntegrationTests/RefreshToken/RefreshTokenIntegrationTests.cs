@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Net;
 using System.Threading.Tasks;
 using TaskManager.Application.DTOs;
@@ -13,8 +14,6 @@ namespace TaskManager.IntegrationTests.RefreshToken
         private readonly TaskManagerFactory _factory;
 
         public RefreshTokenIntegrationTests(TaskManagerFactory factory) => _factory = factory;
-
-        // Rotação
 
         [Fact]
         public async Task Refresh_TokenValido_Retorna200ComNovoParDeTokens()
@@ -56,7 +55,18 @@ namespace TaskManager.IntegrationTests.RefreshToken
             Assert.Equal(HttpStatusCode.Unauthorized, replayResponse.StatusCode);
         }
 
-        //  Revogação
+        [Fact]
+        public async Task Refresh_MesmoTokenSimultaneamente_RenovaApenasUmaVez()
+        {
+            var client = _factory.CreateClient();
+            var auth = await TestHelpers.RegisterAsync(client, $"race_{Guid.NewGuid():N}");
+
+            var responses = await Task.WhenAll(Enumerable.Range(0, 10).Select(_ =>
+                client.PostJsonAsync("/api/auth/refresh", new { RefreshToken = auth.RefreshToken })));
+
+            Assert.Single(responses, r => r.StatusCode == HttpStatusCode.OK);
+            Assert.Equal(9, responses.Count(r => r.StatusCode == HttpStatusCode.Unauthorized));
+        }
 
         [Fact]
         public async Task Revoke_TokenValido_Retorna204_EntaoRefreshRetorna401()

@@ -8,7 +8,7 @@ namespace TaskManager.Domain.Interfaces
     {
         Task<RefreshToken> GetByTokenHashAsync(string tokenHash);
         Task<RefreshToken> CreateAsync(RefreshToken refreshToken);
-        Task UpdateAsync(RefreshToken refreshToken);
+        Task<bool> TryRevokeAsync(Guid id);
         Task RevokeAllForUserAsync(Guid userId);
     }
 }

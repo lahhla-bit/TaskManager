@@ -32,8 +32,6 @@ namespace TaskManager.Tests.Services
             _service = new TaskService(_repositoryMock.Object, _userCacheMock.Object, _loggerMock.Object);
         }
 
-        // GetAll
-
         [Fact]
         public async Task GetAllAsync_ShouldReturnPagedResult()
         {
@@ -85,8 +83,6 @@ namespace TaskManager.Tests.Services
             _userCacheMock.Verify(c => c.GetUsernameByIdAsync(It.IsAny<Guid>()), Times.Never);
         }
 
-        // GetById
-
         [Fact]
         public async Task GetByIdAsync_WhenTaskExists_ShouldReturnDto()
         {
@@ -109,8 +105,6 @@ namespace TaskManager.Tests.Services
 
             Assert.Null(result);
         }
-
-        // Create
 
         [Fact]
         public async Task CreateAsync_ShouldCreateAndReturnDto()
@@ -143,8 +137,6 @@ namespace TaskManager.Tests.Services
 
             Assert.Equal((int)TaskItemStatus.New, result.StatusValue);
         }
-
-        // Update
 
         [Fact]
         public async Task UpdateAsync_WhenTaskExists_ShouldUpdateAndReturnDto()
@@ -181,8 +173,6 @@ namespace TaskManager.Tests.Services
             _repositoryMock.Verify(r => r.UpdateAsync(It.IsAny<TaskItem>()), Times.Never);
         }
 
-        // UpdateStatus
-
         [Fact]
         public async Task UpdateStatusAsync_WhenTaskExists_ShouldChangeStatus()
         {
@@ -207,8 +197,6 @@ namespace TaskManager.Tests.Services
 
             Assert.Null(result);
         }
-
-        // Delete
 
         [Fact]
         public async Task DeleteAsync_WhenTaskExists_ShouldReturnTrue()
@@ -301,8 +289,6 @@ namespace TaskManager.Tests.Services
 
             Assert.True(await _service.DeleteAsync(task.Id, UserId));
         }
-
-        // Helpers
 
         private static TaskItem CreateTaskItem(string title, string? description = null)
             => new TaskItem(title, description, UserId);

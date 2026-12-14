@@ -1,4 +1,3 @@
-# Build stage
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
@@ -37,7 +36,6 @@ ENTRYPOINT ["dotnet", "ef", "database", "update", \
     "--configuration", "Release", \
     "--no-build"]
 
-# Runtime stage
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
 

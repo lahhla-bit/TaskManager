@@ -130,13 +130,14 @@
 ### RNF-005 — Testabilidade
 
 - O sistema deve possuir testes unitários para todos os serviços da camada Application
-- O sistema deve possuir testes de integração que exercitem os endpoints HTTP completos com banco de dados em memória
+- O sistema deve possuir testes de integração que exercitem os endpoints HTTP completos com PostgreSQL e Redis reais
 - Os testes devem ser executados automaticamente no pipeline de CI a cada push ou pull request
 
 ### RNF-006 — Observabilidade
 
 - O backend deve registrar em arquivo todos os erros não tratados com stack trace completo via Serilog
-- Os logs devem ser rotativos por dia e mantidos por 7 dias (`retainedFileCountLimit: 7`)
+- O backend deve registrar no console os eventos a partir do nível `Information`
+- Os arquivos de log devem ser rotativos por dia e mantidos por 7 dias (`retainedFileCountLimit: 7`)
 - Os logs de produção devem ser acessíveis no host via volume Docker (`./logs → /app/logs`)
 
 ### RNF-007 — Portabilidade e Reprodutibilidade
@@ -168,6 +169,7 @@
 
 - O refresh token deve ser gerado com 64 bytes criptograficamente aleatórios (via `RandomNumberGenerator`)
 - Cada uso do refresh token deve gerar um novo par de tokens e invalidar o anterior (rotação obrigatória)
+- Se o mesmo refresh token for usado simultaneamente, apenas uma das requisições deve ser aceita
 - O refresh token deve expirar em 15 minutos de inatividade ou 7 dias em absoluto, o que ocorrer primeiro
 - O banco de dados deve registrar o status de revogação de cada refresh token
 - O banco de dados deve armazenar apenas o hash SHA-256 do refresh token, nunca o valor original

@@ -53,7 +53,7 @@ O sistema foi projetado para uso pessoal ou de pequenas equipes, com foco em sim
 | Cache Distribuído | Redis | 7-alpine |
 | Autenticação | JWT Bearer (HMAC-SHA256) + Refresh Token | — |
 | Rate Limiting | AspNetCoreRateLimit (IP-based) | 5.0.0 |
-| Logging | Serilog (arquivo, rolling diário) | — |
+| Logging | Serilog (console + arquivo de erros, rolling diário) | — |
 | Reverse Proxy | Nginx | 1.27-alpine |
 | Containerização | Docker + Docker Compose | — |
 | CI | GitHub Actions | — |
@@ -125,7 +125,7 @@ graph TD
         TC[TasksController]
         EH[ErrorHandlingMiddleware]
         SW["Swagger / OpenAPI"]
-        SL["Serilog<br/>Rolling File Logger"]
+        SL["Serilog<br/>Console + Rolling File"]
     end
 
     subgraph APP["TaskManager.Application — Casos de Uso"]
@@ -499,9 +499,9 @@ sequenceDiagram
     C->>C: Lança exceção não tratada
     EH->>EH: Captura exceção no pipeline ASP.NET Core
     EH->>SL: LogError com método, path e mensagem
-    SL->>SL: Grava em logs/taskmanager-YYYYMMDD.txt
+    SL->>SL: Grava no console e em logs/taskmanager-YYYYMMDD.txt
     EH->>EH: Mapeia tipo de exceção para HTTP status code
-    Note over EH: ArgumentException → 400<br/>KeyNotFoundException → 404<br/>UnauthorizedAccessException → 401<br/>InvalidOperationException → 409<br/>Exception → 500
+    Note over EH: ArgumentException → 400<br/>KeyNotFoundException → 404<br/>UnauthorizedAccessException → 401<br/>ForbiddenAccessException → 403<br/>DuplicateUsernameException → 409<br/>Exception → 500
     EH-->>FE: JSON {error, status, timestamp}
     FE->>FE: Interceptor Axios exibe toast de erro ao usuário
 ```
@@ -620,7 +620,7 @@ flowchart LR
         T1[Checkout] --> T2["Setup .NET<br/>10.0.x"]
         T2 --> T3[dotnet restore]
         T3 --> T4["dotnet test<br/>TaskManager.Tests<br/>xUnit + Moq"]
-        T4 --> T5["dotnet test<br/>TaskManager.IntegrationTests<br/>WebApplicationFactory + EF InMemory"]
+        T4 --> T5["dotnet test<br/>TaskManager.IntegrationTests<br/>WebApplicationFactory + Testcontainers"]
     end
 
     PUSH --> FRONT
@@ -661,12 +661,13 @@ O projeto adota dois níveis de teste no backend e uma suíte no frontend, execu
 
 ### Testes de Integração — `TaskManager.IntegrationTests` (.NET 10)
 
-- **Tecnologia:** xUnit + `WebApplicationFactory<Startup>` + EF Core InMemory
-- **Escopo:** Fluxos HTTP completos do endpoint até o banco de dados em memória
+- **Tecnologia:** xUnit + `WebApplicationFactory<Startup>` + Testcontainers (PostgreSQL 16 e Redis 7)
+- **Escopo:** Fluxos HTTP completos do endpoint até o banco de dados real, com as migrations aplicadas
 - **Cobertura:**
-  - `AuthIntegrationTests`: registro, login, conflito de username, senha incorreta, usuário não encontrado
-  - `RefreshTokenIntegrationTests`: rotação de token, uso de token antigo após rotação, revogação, token inválido
+  - `AuthIntegrationTests`: registro, login, conflito de username (inclusive simultâneo), senha incorreta, usuário não encontrado
+  - `RefreshTokenIntegrationTests`: rotação de token, uso simultâneo do mesmo token, uso de token antigo após rotação, revogação, token inválido
   - `TasksIntegrationTests`: listagem paginada, filtro por status, criação, atualização, deleção, acesso sem autenticação
+  - `MigrationsTests`: descoberta de todas as migrations, modelo sem alterações pendentes e conversão dos refresh tokens existentes
 - **Configuração especial:** Todos os testes de integração compartilham uma única instância de `WebApplicationFactory` via `[CollectionDefinition]`
 
 ### Testes de Frontend (Vitest + Testing Library)

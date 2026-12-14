@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Net;
 using System.Threading.Tasks;
 using TaskManager.Application.DTOs;
@@ -13,8 +14,6 @@ namespace TaskManager.IntegrationTests.Auth
         private readonly TaskManagerFactory _factory;
 
         public AuthIntegrationTests(TaskManagerFactory factory) => _factory = factory;
-
-        //Register
 
         [Fact]
         public async Task Register_NovoUsuario_Retorna201ComParDeTokens()
@@ -42,10 +41,8 @@ namespace TaskManager.IntegrationTests.Auth
             var client = _factory.CreateClient();
             var username = $"dup_{Guid.NewGuid():N}";
 
-            // Primeiro cadastro - deve passar
             await TestHelpers.RegisterAsync(client, username);
 
-            // Segundo cadastro com o mesmo username
             var response = await client.PostJsonAsync("/api/auth/register", new
             {
                 Username = username,
@@ -55,7 +52,18 @@ namespace TaskManager.IntegrationTests.Auth
             Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         }
 
-        //Login
+        [Fact]
+        public async Task Register_MesmoUsernameSimultaneamente_CriaApenasUm()
+        {
+            var client = _factory.CreateClient();
+            var credentials = new { Username = $"race_{Guid.NewGuid():N}", Password = "password123" };
+
+            var responses = await Task.WhenAll(
+                Enumerable.Range(0, 5).Select(_ => client.PostJsonAsync("/api/auth/register", credentials)));
+
+            Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Created);
+            Assert.Equal(4, responses.Count(r => r.StatusCode == HttpStatusCode.Conflict));
+        }
 
         [Fact]
         public async Task Login_CredenciaisValidas_Retorna200ComParDeTokens()
@@ -111,8 +119,6 @@ namespace TaskManager.IntegrationTests.Auth
             Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
             Assert.Equal(await senhaErrada.Content.ReadAsStringAsync(), await response.Content.ReadAsStringAsync());
         }
-
-        // Proteção por JWT
 
         [Fact]
         public async Task AcessarEndpointProtegido_SemToken_Retorna401()
