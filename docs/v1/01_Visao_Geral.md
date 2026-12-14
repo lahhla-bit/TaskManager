@@ -18,7 +18,7 @@
 7. [Modelo de Dados](#7-modelo-de-dados)
 8. [Fluxos Principais](#8-fluxos-principais)
 9. [Arquitetura de Deploy e Infraestrutura](#9-arquitetura-de-deploy-e-infraestrutura)
-10. [Pipeline CI/CD](#10-pipeline-cicd)
+10. [Pipeline de CI](#10-pipeline-de-ci)
 11. [Estratégia de Testes](#11-estratégia-de-testes)
 12. [Capacidade Computacional Estimada](#12-capacidade-computacional-estimada)
 13. [Riscos e Débitos Técnicos](#13-riscos-e-débitos-técnicos)
@@ -47,18 +47,19 @@ O sistema foi projetado para uso pessoal ou de pequenas equipes, com foco em sim
 
 | Camada | Tecnologia | Versão |
 |---|---|---|
-| Frontend | React + Vite + React Router | 18 / 5 / 6 |
-| Backend | ASP.NET Core — Clean Architecture | .NET Core 3.1 |
+| Frontend | TypeScript + React + Vite + React Router | 6 / 18 / 8 / 7 |
+| Backend | ASP.NET Core — Clean Architecture | .NET 10 (LTS) |
 | Banco de Dados | PostgreSQL | 16-alpine |
 | Cache Distribuído | Redis | 7-alpine |
 | Autenticação | JWT Bearer (HMAC-SHA256) + Refresh Token | — |
-| Rate Limiting | AspNetCoreRateLimit (IP-based) | 4.0.2 |
-| Logging | Serilog (arquivo, rolling diário) | — |
+| Rate Limiting | AspNetCoreRateLimit (IP-based) | 5.0.0 |
+| Logging | Serilog (console + arquivo de erros, rolling diário) | — |
 | Reverse Proxy | Nginx | 1.27-alpine |
 | Containerização | Docker + Docker Compose | — |
-| CI/CD | GitHub Actions | — |
-| Testes unitários | xUnit + Moq | 2.4.1 / 4.16.1 |
+| CI | GitHub Actions | — |
+| Testes unitários | xUnit + Moq | 2.9.3 / 4.20.72 |
 | Testes de integração | xUnit + WebApplicationFactory | .NET 10 |
+| Testes de frontend | Vitest + Testing Library | 5 / 16 |
 
 ---
 
@@ -74,11 +75,11 @@ C4Context
 
     System(taskmanager, "TaskManager", "Aplicação web full-stack de gerenciamento de tarefas com quadro Kanban, autenticação JWT e cache Redis")
 
-    System_Ext(github, "GitHub / GitHub Actions", "Repositório de código-fonte e pipeline de CI/CD automatizado")
+    System_Ext(github, "GitHub / GitHub Actions", "Repositório de código-fonte e pipeline de CI automatizado")
     System_Ext(docker, "Docker Engine", "Runtime de containerização local ou em servidor de produção")
 
     Rel(user, taskmanager, "Acessa via HTTPS pelo navegador")
-    Rel(github, taskmanager, "Executa build, testes unitários, testes de integração e deploy")
+    Rel(github, taskmanager, "Executa build, testes unitários e testes de integração")
     Rel(taskmanager, docker, "Executa como conjunto de contêineres orquestrados")
 ```
 
@@ -96,8 +97,8 @@ C4Container
 
     Container_Boundary(sys, "TaskManager System") {
         Container(nginx, "Nginx", "nginx:1.27-alpine", "Reverse proxy. Serve o SPA React estático. Roteia /api/* para o backend. Aplica compressão gzip e cache de assets de longa duração.")
-        Container(frontend, "Frontend SPA", "React 18 + Vite 5", "Single Page Application com interface Kanban e drag-and-drop. Gerencia estado de autenticação e tarefas via Context API.")
-        Container(backend, "Backend API", "ASP.NET Core 3.1", "API REST com autenticação JWT e refresh token rotativo. Implementa Clean Architecture com quatro camadas isoladas.")
+        Container(frontend, "Frontend SPA", "TypeScript, React 18 + Vite 8", "Single Page Application com interface Kanban e drag-and-drop. Gerencia estado de autenticação e tarefas via Context API.")
+        Container(backend, "Backend API", "ASP.NET Core 10", "API REST com autenticação JWT e refresh token rotativo. Implementa Clean Architecture com quatro camadas isoladas.")
         ContainerDb(db, "PostgreSQL", "postgres:16-alpine", "Banco relacional principal. Armazena usuários, tarefas e refresh tokens. Schema gerenciado por EF Core Migrations.")
         ContainerDb(redis, "Redis", "redis:7-alpine", "Cache distribuído em memória. Armazena mapeamento userId → username com TTL de 30 minutos, evitando consultas repetidas ao banco.")
     }
@@ -124,7 +125,7 @@ graph TD
         TC[TasksController]
         EH[ErrorHandlingMiddleware]
         SW["Swagger / OpenAPI"]
-        SL["Serilog<br/>Rolling File Logger"]
+        SL["Serilog<br/>Console + Rolling File"]
     end
 
     subgraph APP["TaskManager.Application — Casos de Uso"]
@@ -207,19 +208,19 @@ graph TD
     end
 
     subgraph Components["Componentes de Interface"]
-        HEADER[Header.jsx]
-        BOARDCOMP["Board.jsx<br/>hello-pangea/dnd"]
-        COL["Column.jsx × 3<br/>New / InProgress / Done"]
-        CARD["TaskCard.jsx<br/>createdBy / drag handle"]
-        TASKMODAL[TaskModal.jsx]
-        CONFIRMMODAL[ConfirmModal.jsx]
-        STATUSFILTER[StatusFilter.jsx]
+        HEADER[Header.tsx]
+        BOARDCOMP["Board.tsx<br/>hello-pangea/dnd"]
+        COL["Column.tsx × 3<br/>New / InProgress / Done"]
+        CARD["TaskCard.tsx<br/>createdBy / drag handle"]
+        TASKMODAL[TaskModal.tsx]
+        CONFIRMMODAL[ConfirmModal.tsx]
+        STATUSFILTER[StatusFilter.tsx]
     end
 
     subgraph APILayer["Camada de Comunicação com API"]
-        AXIOS["axiosConfig.js<br/>Bearer token automático<br/>Interceptor 401 → logout<br/>Interceptor 403 → refresh token"]
-        AUTHAPI[authApi.js]
-        TASKSAPI[tasksApi.js]
+        AXIOS["axiosConfig.ts<br/>Bearer token automático<br/>Renova o token durante o uso<br/>Interceptor 401 → refresh → logout"]
+        AUTHAPI[authApi.ts]
+        TASKSAPI[tasksApi.ts]
     end
 
     BACKEND[("Backend API<br/>/api/*")]
@@ -271,7 +272,7 @@ erDiagram
 
     refresh_tokens {
         id uuid PK
-        token varchar(512) UK "NOT NULL"
+        token_hash varchar(64) UK "NOT NULL"
         user_id uuid FK "NOT NULL"
         expires_at timestamptz "NOT NULL"
         last_used_at timestamptz "NOT NULL"
@@ -291,7 +292,7 @@ erDiagram
 | `tasks` | `status` | B-Tree | Filtro por coluna Kanban |
 | `tasks` | `created_at` | B-Tree | Ordenação cronológica |
 | `tasks` | `created_by_user_id` | B-Tree | Join com tabela de usuários |
-| `refresh_tokens` | `token` | UNIQUE | Lookup por token opaco |
+| `refresh_tokens` | `token_hash` | UNIQUE | Lookup pelo SHA-256 do token opaco |
 | `refresh_tokens` | `user_id` | B-Tree | Revogação de tokens por usuário |
 
 ### Comportamento de Exclusão em Cascata
@@ -323,7 +324,7 @@ sequenceDiagram
     DB-->>BE: Usuário criado
     BE->>BE: Gera JWT (HS256, expiry 15 min)
     BE->>BE: Gera refresh token (64 bytes aleatórios, base64)
-    BE->>DB: INSERT INTO refresh_tokens (token, user_id, expires_at = +7d)
+    BE->>DB: INSERT INTO refresh_tokens (token_hash, user_id, expires_at = +7d)
     DB-->>BE: Refresh token armazenado
     BE-->>FE: 201 Created {token, refreshToken, username}
     FE->>FE: Armazena token e refreshToken no estado da aplicação
@@ -354,11 +355,8 @@ sequenceDiagram
         BE-->>FE: 200 OK {token, refreshToken, username}
         FE->>FE: Armazena tokens no estado
         FE->>U: Redireciona para o quadro Kanban
-    else Senha incorreta
-        BE-->>FE: 401 Unauthorized {error: "Senha incorreta"}
-        FE->>U: Exibe mensagem de erro
-    else Usuário não encontrado
-        BE-->>FE: 404 Not Found {error: "Usuário não encontrado"}
+    else Usuário inexistente ou senha incorreta
+        BE-->>FE: 401 Unauthorized {error: "Usuário ou senha inválidos"}
         FE->>U: Exibe mensagem de erro
     end
 ```
@@ -376,14 +374,14 @@ sequenceDiagram
 
     FE->>NG: POST /api/auth/refresh {refreshToken}
     NG->>BE: POST /api/auth/refresh (proxy)
-    BE->>DB: SELECT * FROM refresh_tokens WHERE token = ?
+    BE->>DB: SELECT * FROM refresh_tokens WHERE token_hash = SHA256(token)
     DB-->>BE: Registro do refresh token
     BE->>BE: Verifica: não revogado + não expirado absolutamente + não inativo por 15 min
     alt Token válido
         BE->>DB: UPDATE refresh_tokens SET is_revoked = true (revoga o token antigo)
         BE->>BE: Gera novo JWT (15 min)
         BE->>BE: Gera novo refresh token (rotação)
-        BE->>DB: INSERT INTO refresh_tokens (novo token, expires_at = +7d)
+        BE->>DB: INSERT INTO refresh_tokens (hash do novo token, expires_at = +7d)
         DB-->>BE: Novo token armazenado
         BE-->>FE: 200 OK {token, refreshToken, username}
         FE->>FE: Substitui tokens armazenados pelos novos
@@ -404,7 +402,7 @@ sequenceDiagram
 
     U->>FE: Clica em Sair
     FE->>BE: POST /api/auth/revoke {refreshToken}
-    BE->>DB: SELECT * FROM refresh_tokens WHERE token = ?
+    BE->>DB: SELECT * FROM refresh_tokens WHERE token_hash = SHA256(token)
     DB-->>BE: Registro do refresh token
     BE->>DB: UPDATE refresh_tokens SET is_revoked = true
     DB-->>BE: 1 linha afetada
@@ -453,6 +451,7 @@ sequenceDiagram
     BE->>BE: Valida JWT
     BE->>DB: SELECT * FROM tasks WHERE id = ?
     DB-->>BE: Tarefa encontrada
+    BE->>BE: Verifica se o usuário é o criador (senão, 403)
     BE->>DB: UPDATE tasks SET status=1, updated_at=NOW() WHERE id=?
     DB-->>BE: 1 linha afetada
     BE-->>FE: 200 OK {TaskDto atualizado}
@@ -477,6 +476,7 @@ sequenceDiagram
         BE->>BE: Valida JWT
         BE->>DB: SELECT * FROM tasks WHERE id = ?
         DB-->>BE: Tarefa encontrada
+        BE->>BE: Verifica se o usuário é o criador (senão, 403)
         BE->>DB: DELETE FROM tasks WHERE id = ?
         DB-->>BE: 1 linha afetada
         BE-->>FE: 204 No Content
@@ -499,9 +499,9 @@ sequenceDiagram
     C->>C: Lança exceção não tratada
     EH->>EH: Captura exceção no pipeline ASP.NET Core
     EH->>SL: LogError com método, path e mensagem
-    SL->>SL: Grava em logs/taskmanager-YYYYMMDD.txt
+    SL->>SL: Grava no console e em logs/taskmanager-YYYYMMDD.txt
     EH->>EH: Mapeia tipo de exceção para HTTP status code
-    Note over EH: ArgumentException → 400<br/>KeyNotFoundException → 404<br/>UnauthorizedAccessException → 401<br/>InvalidOperationException → 409<br/>Exception → 500
+    Note over EH: ArgumentException → 400<br/>KeyNotFoundException → 404<br/>UnauthorizedAccessException → 401<br/>ForbiddenAccessException → 403<br/>DuplicateUsernameException → 409<br/>Exception → 500
     EH-->>FE: JSON {error, status, timestamp}
     FE->>FE: Interceptor Axios exibe toast de erro ao usuário
 ```
@@ -544,8 +544,8 @@ graph TB
                 NX["Nginx<br/>Serve SPA estático<br/>Proxy /api/* → api:8080<br/>Gzip + Cache de assets"]
             end
 
-            subgraph BEC["api — aspnet:3.1 — :8080"]
-                NET[".NET Core API<br/>JWT + Refresh Token<br/>Rate Limiting<br/>Serilog Logger"]
+            subgraph BEC["api — aspnet:10.0 — :8080"]
+                NET[".NET API<br/>JWT + Refresh Token<br/>Rate Limiting<br/>Serilog Logger"]
             end
 
             subgraph DBC["postgres — postgres:16-alpine — :5432"]
@@ -589,15 +589,15 @@ Um serviço dedicado (`db-migrate`) atua como init container, garantindo a separ
 
 | Stage | Imagem Base | Ação |
 |---|---|---|
-| `build` | `sdk:3.1` | `dotnet publish -c Release -o /app/publish` |
-| `migrator` | `sdk:3.1` | Instala `dotnet-ef`, aguarda execução de migrations |
-| `runtime` | `aspnet:3.1` | Copia binários publicados, cria `/app/logs`, expõe :8080 |
+| `build` | `sdk:10.0` | `dotnet publish -c Release -o /app/publish` |
+| `migrator` | `sdk:10.0` | Instala `dotnet-ef`, aguarda execução de migrations |
+| `runtime` | `aspnet:10.0` | Copia binários publicados, cria `/app/logs`, expõe :8080 |
 
 **Frontend (Dockerfile):**
 
 | Stage | Imagem Base | Ação |
 |---|---|---|
-| `build` | `node:20-alpine` | `npm ci && npm run build → /app/dist` |
+| `build` | `node:24-alpine` | `npm ci && npm run build → /app/dist` |
 | `runtime` | `nginx:1.27-alpine` | Copia `/app/dist` e `nginx.conf`, expõe :80 |
 
 ### Nginx — Configuração de Roteamento
@@ -610,33 +610,35 @@ Um serviço dedicado (`db-migrate`) atua como init container, garantindo a separ
 
 ---
 
-## 10. Pipeline CI/CD
+## 10. Pipeline de CI
 
 ```mermaid
 flowchart LR
     PUSH["Push ou PR<br/>em qualquer branch"] --> TEST
 
     subgraph TEST["Job: test — ubuntu-latest"]
-        T1[Checkout] --> T2["Setup .NET<br/>3.1.x e 10.x"]
+        T1[Checkout] --> T2["Setup .NET<br/>10.0.x"]
         T2 --> T3[dotnet restore]
         T3 --> T4["dotnet test<br/>TaskManager.Tests<br/>xUnit + Moq"]
-        T4 --> T5["dotnet test<br/>TaskManager.IntegrationTests<br/>WebApplicationFactory + EF InMemory"]
+        T4 --> T5["dotnet test<br/>TaskManager.IntegrationTests<br/>WebApplicationFactory + Testcontainers"]
     end
 
-    TEST -->|"Somente branch main<br/>após test passar"| DEPLOY
+    PUSH --> FRONT
 
-    subgraph DEPLOY["Job: deploy — ubuntu-latest"]
-        D1[Checkout] --> D2["docker compose build<br/>docker-compose.yml +<br/>docker-compose.prod.yml"]
-        D2 --> D3["docker compose up -d<br/>com secrets via env vars"]
+    subgraph FRONT["Job: frontend — ubuntu-latest"]
+        F1[Checkout] --> F2["Setup Node<br/>24"]
+        F2 --> F3[npm ci]
+        F3 --> F4[npm run lint]
+        F4 --> F5["npm test<br/>Vitest"]
+        F5 --> F6["npm run build<br/>tsc + vite"]
     end
 
     style TEST fill:#cce5ff,stroke:#004085,color:#000
-    style DEPLOY fill:#d4edda,stroke:#28a745,color:#000
 ```
 
-**Secrets necessários no GitHub Actions:**
+O pipeline não faz deploy. Para subir o ambiente de produção com `docker-compose.prod.yml`, defina no servidor:
 
-| Secret | Descrição |
+| Variável | Descrição |
 |---|---|
 | `DB_PASSWORD` | Senha do PostgreSQL em produção |
 | `JWT_KEY` | Chave secreta de assinatura JWT (mínimo 32 caracteres) |
@@ -648,9 +650,9 @@ flowchart LR
 
 ## 11. Estratégia de Testes
 
-O projeto adota dois níveis de teste automatizado executados em pipeline sequencial:
+O projeto adota dois níveis de teste no backend e uma suíte no frontend, executados no CI:
 
-### Testes Unitários — `TaskManager.Tests` (.NET Core 3.1)
+### Testes Unitários — `TaskManager.Tests` (.NET 10)
 
 - **Tecnologia:** xUnit + Moq
 - **Escopo:** Serviços da camada Application em isolamento total do banco de dados
@@ -659,13 +661,19 @@ O projeto adota dois níveis de teste automatizado executados em pipeline sequen
 
 ### Testes de Integração — `TaskManager.IntegrationTests` (.NET 10)
 
-- **Tecnologia:** xUnit + `WebApplicationFactory<Startup>` + EF Core InMemory
-- **Escopo:** Fluxos HTTP completos do endpoint até o banco de dados em memória
+- **Tecnologia:** xUnit + `WebApplicationFactory<Startup>` + Testcontainers (PostgreSQL 16 e Redis 7)
+- **Escopo:** Fluxos HTTP completos do endpoint até o banco de dados real, com as migrations aplicadas
 - **Cobertura:**
-  - `AuthIntegrationTests`: registro, login, conflito de username, senha incorreta, usuário não encontrado
-  - `RefreshTokenIntegrationTests`: rotação de token, uso de token antigo após rotação, revogação, token inválido
+  - `AuthIntegrationTests`: registro, login, conflito de username (inclusive simultâneo), senha incorreta, usuário não encontrado
+  - `RefreshTokenIntegrationTests`: rotação de token, uso simultâneo do mesmo token, uso de token antigo após rotação, revogação, token inválido
   - `TasksIntegrationTests`: listagem paginada, filtro por status, criação, atualização, deleção, acesso sem autenticação
-- **Configuração especial:** Todos os testes de integração compartilham uma única instância de `WebApplicationFactory` via `[CollectionDefinition]`, evitando conflito de `PipeWriter` entre processos paralelos do .NET 10 ao hospedar uma API .NET 3.1
+  - `MigrationsTests`: descoberta de todas as migrations, modelo sem alterações pendentes e conversão dos refresh tokens existentes
+- **Configuração especial:** Todos os testes de integração compartilham uma única instância de `WebApplicationFactory` via `[CollectionDefinition]`
+
+### Testes de Frontend (Vitest + Testing Library)
+
+- **Escopo:** ciclo da sessão (renovação, requisições simultâneas, logout), interceptors do Axios, login e board
+- **Padrão:** as chamadas HTTP são simuladas e os componentes são testados pelo comportamento visível ao usuário
 
 ---
 
@@ -690,7 +698,7 @@ O TaskManager é uma aplicação CRUD com operações de baixa intensidade compu
 | Pequena equipe | 10–50 | 64 MB | 0.25 vCPU | 5 Mbps |
 | Empresa pequena | 100–500 | 128 MB | 0.5 vCPU | 20 Mbps |
 
-**Backend (.NET Core API)**
+**Backend (.NET API)**
 
 | Cenário | RPS | RAM / instância | CPU / instância | Latência p95 |
 |---|---|---|---|---|
@@ -759,11 +767,11 @@ O backend utiliza `AddDbContextPool` com limites definidos na connection string 
 
 | ID | Risco / Débito | Severidade | Status | Esforço de Resolução |
 |---|---|---|---|---|
-| DT-001 | .NET Core 3.1 — End of Life desde dezembro de 2022 | Alta | Aberto | Médio — migrar para .NET 8 LTS |
+| DT-001 | .NET Core 3.1 — End of Life desde dezembro de 2022 | Alta | Resolvido (2026-12) | Migrado para .NET 10 LTS — ver ADR-008 |
 | DT-002 | HTTPS não forçado no Nginx em produção | Alta | Aberto | Baixo — configuração Nginx + certificado TLS |
 | DT-003 | Refresh tokens sem limpeza automática de registros expirados | Baixa | Aberto | Baixo — job agendado ou TTL no banco |
 | DT-004 | Rate limiting em memória por instância — não funciona em deploy horizontal | Média | Aberto | Médio — substituir MemoryCache por Redis |
-| DT-005 | Tarefas visíveis para todos os usuários autenticados — sem isolamento por usuário | Média | Aberto | Médio — filtrar queries por `created_by_user_id` |
+| DT-005 | Tarefas alteráveis por qualquer usuário autenticado | Média | Resolvido (2026-12) | Edição e exclusão restritas ao criador — ver ADR-006. A leitura continua compartilhada por decisão |
 
 ---
 

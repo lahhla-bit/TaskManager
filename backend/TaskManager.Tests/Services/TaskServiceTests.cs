@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Moq;
 using TaskManager.Application.DTOs;
+using TaskManager.Application.Exceptions;
 using TaskManager.Application.Interfaces;
 using TaskManager.Application.Services;
 using TaskManager.Domain.Entities;
@@ -16,6 +17,8 @@ namespace TaskManager.Tests.Services
 {
     public class TaskServiceTests
     {
+        private static readonly Guid UserId = Guid.NewGuid();
+
         private readonly Mock<ITaskRepository> _repositoryMock;
         private readonly Mock<IUserCacheService> _userCacheMock;
         private readonly Mock<ILogger<TaskService>> _loggerMock;
@@ -28,8 +31,6 @@ namespace TaskManager.Tests.Services
             _loggerMock = new Mock<ILogger<TaskService>>();
             _service = new TaskService(_repositoryMock.Object, _userCacheMock.Object, _loggerMock.Object);
         }
-
-        // GetAll
 
         [Fact]
         public async Task GetAllAsync_ShouldReturnPagedResult()
@@ -44,7 +45,7 @@ namespace TaskManager.Tests.Services
                 .Setup(r => r.GetAllAsync(1, 10, null))
                 .ReturnsAsync((tasks, 2));
 
-            var result = await _service.GetAllAsync(1, 10);
+            var result = await _service.GetAllAsync(1, 10, UserId);
 
             Assert.Equal(2, result.TotalCount);
             Assert.Equal(2, result.Items.Count());
@@ -61,13 +62,26 @@ namespace TaskManager.Tests.Services
                 .Setup(r => r.GetAllAsync(1, 10, TaskItemStatus.InProgress))
                 .ReturnsAsync((tasks, 1));
 
-            var result = await _service.GetAllAsync(1, 10, (int)TaskItemStatus.InProgress);
+            var result = await _service.GetAllAsync(1, 10, UserId, (int)TaskItemStatus.InProgress);
 
             Assert.Equal(1, result.TotalCount);
             _repositoryMock.Verify(r => r.GetAllAsync(1, 10, TaskItemStatus.InProgress), Times.Once);
         }
 
-        // GetById
+        [Fact]
+        public async Task GetAllAsync_ShouldNotResolveAuthorsOneByOne()
+        {
+            var tasks = new List<TaskItem>
+            {
+                new TaskItem("Task A", null, Guid.NewGuid()),
+                new TaskItem("Task B", null, Guid.NewGuid())
+            };
+            _repositoryMock.Setup(r => r.GetAllAsync(1, 10, null)).ReturnsAsync((tasks, 2));
+
+            await _service.GetAllAsync(1, 10, UserId);
+
+            _userCacheMock.Verify(c => c.GetUsernameByIdAsync(It.IsAny<Guid>()), Times.Never);
+        }
 
         [Fact]
         public async Task GetByIdAsync_WhenTaskExists_ShouldReturnDto()
@@ -75,7 +89,7 @@ namespace TaskManager.Tests.Services
             var task = CreateTaskItem("My Task", "Description");
             _repositoryMock.Setup(r => r.GetByIdAsync(task.Id)).ReturnsAsync(task);
 
-            var result = await _service.GetByIdAsync(task.Id);
+            var result = await _service.GetByIdAsync(task.Id, UserId);
 
             Assert.NotNull(result);
             Assert.Equal(task.Id, result.Id);
@@ -87,12 +101,10 @@ namespace TaskManager.Tests.Services
         {
             _repositoryMock.Setup(r => r.GetByIdAsync(It.IsAny<Guid>())).ReturnsAsync((TaskItem?)null);
 
-            var result = await _service.GetByIdAsync(Guid.NewGuid());
+            var result = await _service.GetByIdAsync(Guid.NewGuid(), UserId);
 
             Assert.Null(result);
         }
-
-        // Create
 
         [Fact]
         public async Task CreateAsync_ShouldCreateAndReturnDto()
@@ -126,8 +138,6 @@ namespace TaskManager.Tests.Services
             Assert.Equal((int)TaskItemStatus.New, result.StatusValue);
         }
 
-        // Update
-
         [Fact]
         public async Task UpdateAsync_WhenTaskExists_ShouldUpdateAndReturnDto()
         {
@@ -142,7 +152,7 @@ namespace TaskManager.Tests.Services
             _repositoryMock.Setup(r => r.GetByIdAsync(task.Id)).ReturnsAsync(task);
             _repositoryMock.Setup(r => r.UpdateAsync(It.IsAny<TaskItem>())).ReturnsAsync(task);
 
-            var result = await _service.UpdateAsync(task.Id, dto);
+            var result = await _service.UpdateAsync(task.Id, dto, UserId);
 
             Assert.NotNull(result);
             _repositoryMock.Verify(r => r.UpdateAsync(It.IsAny<TaskItem>()), Times.Once);
@@ -157,13 +167,11 @@ namespace TaskManager.Tests.Services
             {
                 Title = "x",
                 Status = 0
-            });
+            }, UserId);
 
             Assert.Null(result);
             _repositoryMock.Verify(r => r.UpdateAsync(It.IsAny<TaskItem>()), Times.Never);
         }
-
-        // UpdateStatus
 
         [Fact]
         public async Task UpdateStatusAsync_WhenTaskExists_ShouldChangeStatus()
@@ -174,7 +182,7 @@ namespace TaskManager.Tests.Services
             _repositoryMock.Setup(r => r.GetByIdAsync(task.Id)).ReturnsAsync(task);
             _repositoryMock.Setup(r => r.UpdateAsync(It.IsAny<TaskItem>())).ReturnsAsync(task);
 
-            var result = await _service.UpdateStatusAsync(task.Id, dto);
+            var result = await _service.UpdateStatusAsync(task.Id, dto, UserId);
 
             Assert.NotNull(result);
             _repositoryMock.Verify(r => r.UpdateAsync(It.IsAny<TaskItem>()), Times.Once);
@@ -185,12 +193,10 @@ namespace TaskManager.Tests.Services
         {
             _repositoryMock.Setup(r => r.GetByIdAsync(It.IsAny<Guid>())).ReturnsAsync((TaskItem?)null);
 
-            var result = await _service.UpdateStatusAsync(Guid.NewGuid(), new UpdateTaskStatusDto { Status = 1 });
+            var result = await _service.UpdateStatusAsync(Guid.NewGuid(), new UpdateTaskStatusDto { Status = 1 }, UserId);
 
             Assert.Null(result);
         }
-
-        // Delete
 
         [Fact]
         public async Task DeleteAsync_WhenTaskExists_ShouldReturnTrue()
@@ -198,7 +204,7 @@ namespace TaskManager.Tests.Services
             var task = CreateTaskItem("Task to delete");
             _repositoryMock.Setup(r => r.GetByIdAsync(task.Id)).ReturnsAsync(task);
 
-            var result = await _service.DeleteAsync(task.Id);
+            var result = await _service.DeleteAsync(task.Id, UserId);
 
             Assert.True(result);
             _repositoryMock.Verify(r => r.DeleteAsync(task.Id), Times.Once);
@@ -209,7 +215,7 @@ namespace TaskManager.Tests.Services
         {
             _repositoryMock.Setup(r => r.GetByIdAsync(It.IsAny<Guid>())).ReturnsAsync((TaskItem?)null);
 
-            var result = await _service.DeleteAsync(Guid.NewGuid());
+            var result = await _service.DeleteAsync(Guid.NewGuid(), UserId);
 
             Assert.False(result);
             _repositoryMock.Verify(r => r.DeleteAsync(It.IsAny<Guid>()), Times.Never);
@@ -224,7 +230,7 @@ namespace TaskManager.Tests.Services
                 .Setup(r => r.GetAllAsync(2, 5, null))
                 .ReturnsAsync((tasks, 12));
 
-            var result = await _service.GetAllAsync(2, 5);
+            var result = await _service.GetAllAsync(2, 5, UserId);
 
             Assert.Equal(12, result.TotalCount);
             Assert.Equal(3, result.TotalPages);
@@ -249,7 +255,7 @@ namespace TaskManager.Tests.Services
                 Title = "New Title",
                 Description = "New Desc",
                 Status = (int)TaskItemStatus.InProgress
-            });
+            }, UserId);
 
             Assert.NotNull(capturedTask);
             Assert.Equal("New Title", capturedTask!.Title);
@@ -257,9 +263,34 @@ namespace TaskManager.Tests.Services
             Assert.Equal(TaskItemStatus.InProgress, capturedTask.Status);
         }
 
-        // Helpers
+        [Fact]
+        public async Task Modificar_TarefaDeOutroUsuario_LancaForbiddenSemPersistir()
+        {
+            var task = new TaskItem("De outro", null, Guid.NewGuid());
+            _repositoryMock.Setup(r => r.GetByIdAsync(task.Id)).ReturnsAsync(task);
+
+            await Assert.ThrowsAsync<ForbiddenAccessException>(() =>
+                _service.UpdateAsync(task.Id, new UpdateTaskDto { Title = "x" }, UserId));
+            await Assert.ThrowsAsync<ForbiddenAccessException>(() =>
+                _service.UpdateStatusAsync(task.Id, new UpdateTaskStatusDto { Status = 1 }, UserId));
+            await Assert.ThrowsAsync<ForbiddenAccessException>(() =>
+                _service.DeleteAsync(task.Id, UserId));
+
+            Assert.Equal("De outro", task.Title);
+            _repositoryMock.Verify(r => r.UpdateAsync(It.IsAny<TaskItem>()), Times.Never);
+            _repositoryMock.Verify(r => r.DeleteAsync(It.IsAny<Guid>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task DeleteAsync_TarefaSemCriador_PermiteQualquerUsuario()
+        {
+            var task = new TaskItem("Legada", null);
+            _repositoryMock.Setup(r => r.GetByIdAsync(task.Id)).ReturnsAsync(task);
+
+            Assert.True(await _service.DeleteAsync(task.Id, UserId));
+        }
 
         private static TaskItem CreateTaskItem(string title, string? description = null)
-            => new TaskItem(title, description);
+            => new TaskItem(title, description, UserId);
     }
 }

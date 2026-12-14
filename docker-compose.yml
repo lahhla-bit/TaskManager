@@ -2,7 +2,6 @@ version: "3.9"
 
 services:
 
-  # PostgreSQL
   postgres:
     image: postgres:16-alpine
     container_name: taskmanager-db
@@ -14,28 +13,26 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U taskuser -d taskmanager"]
       interval: 10s
       timeout: 5s
       retries: 5
 
-  # Redis — cache distribuído para dados de usuário
   redis:
     image: redis:7-alpine
     container_name: taskmanager-redis
     restart: unless-stopped
     command: redis-server --maxmemory 128mb --maxmemory-policy allkeys-lru
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
       timeout: 5s
       retries: 5
 
-  # Init container — runs EF Core migrations and exits before the API starts
   db-migrate:
     build:
       context: ./backend
@@ -49,7 +46,6 @@ services:
         condition: service_healthy
     restart: "no"
 
-  # .NET API
   api:
     build:
       context: ./backend
@@ -61,12 +57,12 @@ services:
       ASPNETCORE_URLS: http://+:8080
       ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=taskmanager;Username=taskuser;Password=taskpassword;Maximum Pool Size=100;Minimum Pool Size=5"
       ConnectionStrings__Redis: "redis:6379"
-      Jwt__Key: "YourSuperSecretKey_ChangeInProduction_MinimumLength32Chars!"
+      Jwt__Key: "${JWT_KEY:?defina JWT_KEY no arquivo .env (veja o README)}"
       Jwt__Issuer: "TaskManagerAPI"
       Jwt__Audience: "TaskManagerClient"
       AllowedOrigins__0: "http://localhost"
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     depends_on:
       db-migrate:
         condition: service_completed_successfully
@@ -75,7 +71,6 @@ services:
     volumes:
       - ./logs:/app/logs
 
-  # React Frontend
   frontend:
     build:
       context: ./frontend

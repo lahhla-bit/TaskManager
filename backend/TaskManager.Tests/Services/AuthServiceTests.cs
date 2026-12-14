@@ -1,3 +1,6 @@
+using System;
+using System.Security.Cryptography;
+using System.Text;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Configuration;
@@ -29,7 +32,7 @@ namespace TaskManager.Tests.Services
                 .Setup(r => r.CreateAsync(It.IsAny<RefreshToken>()))
                 .ReturnsAsync((RefreshToken t) => t);
 
-            var configData = new Dictionary<string, string>
+            var configData = new Dictionary<string, string?>
             {
                 ["Jwt:Key"] = "TestSuperSecretKeyForUnitTests_MustBe32CharsMin!!",
                 ["Jwt:Issuer"] = "TestIssuer",
@@ -48,8 +51,6 @@ namespace TaskManager.Tests.Services
                 _configuration,
                 _loggerMock.Object);
         }
-
-        // Login
 
         [Fact]
         public async Task LoginAsync_WithValidCredentials_ShouldReturnToken()
@@ -108,7 +109,23 @@ namespace TaskManager.Tests.Services
             Assert.Null(result);
         }
 
-        // Register
+        [Fact]
+        public async Task LoginAsync_ShouldStoreOnlyTheRefreshTokenHash()
+        {
+            RefreshToken? stored = null;
+            _refreshTokenRepositoryMock
+                .Setup(r => r.CreateAsync(It.IsAny<RefreshToken>()))
+                .Callback<RefreshToken>(t => stored = t)
+                .ReturnsAsync((RefreshToken t) => t);
+            _userRepositoryMock
+                .Setup(r => r.GetByUsernameAsync("testuser"))
+                .ReturnsAsync(new User("testuser", BCrypt.Net.BCrypt.HashPassword("mypassword")));
+
+            var result = await _service.LoginAsync(new LoginDto { Username = "testuser", Password = "mypassword" });
+
+            var expected = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(result.RefreshToken)));
+            Assert.Equal(expected, stored!.TokenHash);
+        }
 
         [Fact]
         public async Task RegisterAsync_ShouldCreateUserAndReturnToken()

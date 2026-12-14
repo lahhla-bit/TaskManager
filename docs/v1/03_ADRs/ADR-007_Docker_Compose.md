@@ -13,7 +13,7 @@ O sistema é composto por cinco serviços interdependentes que precisam ser orqu
 1. **PostgreSQL** banco de dados relacional
 2. **Redis** cache distribuído
 3. **db-migrate** init container para migrations
-4. **api** backend .NET Core
+4. **api** backend .NET
 5. **frontend** Nginx + SPA React
 
 Esses serviços precisam subir em ordem específica, com verificação de saúde, e serem configuráveis de forma diferente entre os ambientes de desenvolvimento e produção.
@@ -55,16 +55,16 @@ graph TB
 
 | Ambiente | Estratégia |
 |---|---|
-| Desenvolvimento | Valores padrão hardcoded no `docker-compose.yml` (senhas e chaves não sensíveis) |
-| Produção | Valores injetados via variáveis de ambiente do shell, provenientes de GitHub Actions Secrets |
+| Desenvolvimento | Chave JWT obrigatória no arquivo `.env`, não versionado. Senha padrão do banco no `docker-compose.yml`, com a porta restrita a `127.0.0.1` |
+| Produção | Valores injetados via variáveis de ambiente do shell do servidor |
 
-O arquivo `docker-compose.prod.yml` nunca contém valores literais de secrets, apenas referências via `${VAR_NAME}`:
+O arquivo `docker-compose.prod.yml` nunca contém valores literais de secrets, apenas referências via `${VAR_NAME:?mensagem}`, que interrompem a subida se a variável não estiver definida:
 
 ```yaml
 api:
   environment:
-    Jwt__Key: ${JWT_KEY}
-    ConnectionStrings__DefaultConnection: "...Password=${DB_PASSWORD}..."
+    Jwt__Key: ${JWT_KEY:?defina JWT_KEY}
+    ConnectionStrings__DefaultConnection: "...Password=${DB_PASSWORD:?defina DB_PASSWORD}..."
 ```
 
 ### Volumes e Persistência

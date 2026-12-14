@@ -1,8 +1,17 @@
 # ADR-006 — Associação Parcial entre Tarefa e Usuário
 
-**Status:** Parcialmente implementado. Acesso compartilhado mantido<br/>
+**Status:** Implementado em 2026-12. Leitura compartilhada, escrita restrita ao criador<br/>
 **Data:** 2026-05<br/>
 **Autora:** Lais Costa
+
+> **Atualização (2026-12):** PUT, PATCH e DELETE em `/api/tasks/{id}` agora exigem que o usuário autenticado seja o criador da tarefa. Caso contrário, a API responde 403.
+>
+> - A regra fica na entidade (`TaskItem.CanBeModifiedBy`) e é aplicada no `TaskService`.
+> - A resposta é 403, e não 404, porque a tarefa é visível para todos no board e não há existência a esconder.
+> - A leitura continua compartilhada: o board é de equipe.
+> - Tarefas sem criador continuam alteráveis por qualquer usuário autenticado, pois do contrário ninguém poderia geri-las.
+>
+> O texto abaixo registra a análise original, de 2026-05.
 
 ---
 
@@ -91,4 +100,4 @@ Enquanto esta evolução não é implementada, o sistema deve ser usado em conte
 
 ---
 
-*ADR-006 última revisão em 2026-05-19*
+*ADR-006 última revisão em 2026-12-13*

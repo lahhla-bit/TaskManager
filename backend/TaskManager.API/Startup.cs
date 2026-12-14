@@ -1,6 +1,7 @@
 using AspNetCoreRateLimit;
 using Serilog;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -10,9 +11,11 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
-using Microsoft.OpenApi.Models;
+using Microsoft.OpenApi;
 using TaskManager.API.Middleware;
+using TaskManager.API.Options;
 using TaskManager.Application.Interfaces;
 using TaskManager.Application.Services;
 using TaskManager.Domain.Interfaces;
@@ -32,7 +35,6 @@ namespace TaskManager.API
 
         public void ConfigureServices(IServiceCollection services)
         {
-            // Rate limiting
             services.AddMemoryCache();
             services.Configure<IpRateLimitOptions>(Configuration.GetSection("IpRateLimiting"));
             services.AddSingleton<IIpPolicyStore, MemoryCacheIpPolicyStore>();
@@ -40,42 +42,41 @@ namespace TaskManager.API
             services.AddSingleton<IRateLimitConfiguration, RateLimitConfiguration>();
             services.AddSingleton<IProcessingStrategy, AsyncKeyLockProcessingStrategy>();
 
-            // Database
             services.AddDbContextPool<AppDbContext>(options =>
                 options.UseNpgsql(Configuration.GetConnectionString("DefaultConnection")));
 
-            // Repositories
             services.AddScoped<ITaskRepository, TaskRepository>();
             services.AddScoped<IUserRepository, UserRepository>();
             services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
 
-            // Redis — cache distribuído para dados de usuário (TTL 30 min)
             services.AddStackExchangeRedisCache(options =>
             {
                 options.Configuration = Configuration.GetConnectionString("Redis");
                 options.InstanceName = "taskmanager:";
             });
 
-            // Services
             services.AddScoped<IUserCacheService, UserCacheService>();
             services.AddScoped<ITaskService, TaskService>();
             services.AddScoped<IAuthService, AuthService>();
 
-            // JWT Authentication
-            var jwtKey = Configuration["Jwt:Key"]
-                ?? throw new InvalidOperationException("JWT Key not configured");
+            services.AddOptions<JwtOptions>()
+                .Bind(Configuration.GetSection(JwtOptions.Section))
+                .Validate(o => o.HasValidKey(), "Configure Jwt:Key (variável Jwt__Key) com pelo menos 32 caracteres.")
+                .ValidateOnStart();
 
-            services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-                .AddJwtBearer(options =>
+            services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
+            services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+                .Configure<IOptions<JwtOptions>>((options, jwtOptions) =>
                 {
+                    var jwt = jwtOptions.Value;
                     options.TokenValidationParameters = new TokenValidationParameters
                     {
                         ValidateIssuerSigningKey = true,
-                        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)),
+                        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.Key)),
                         ValidateIssuer = true,
-                        ValidIssuer = Configuration["Jwt:Issuer"],
+                        ValidIssuer = jwt.Issuer,
                         ValidateAudience = true,
-                        ValidAudience = Configuration["Jwt:Audience"],
+                        ValidAudience = jwt.Audience,
                         ValidateLifetime = true,
                         ClockSkew = TimeSpan.Zero
                     };
@@ -83,7 +84,6 @@ namespace TaskManager.API
 
             services.AddAuthorization();
 
-            // CORS
             services.AddCors(options =>
             {
                 options.AddPolicy("AllowFrontend", policy =>
@@ -96,7 +96,6 @@ namespace TaskManager.API
                 });
             });
 
-            // Controllers + Swagger
             services.AddControllers();
             services.AddSwaggerGen(c =>
             {
@@ -124,19 +123,9 @@ namespace TaskManager.API
                         "Informe apenas o token — o prefixo **Bearer** é adicionado automaticamente."
                 });
 
-                c.AddSecurityRequirement(new OpenApiSecurityRequirement
+                c.AddSecurityRequirement(document => new OpenApiSecurityRequirement
                 {
-                    {
-                        new OpenApiSecurityScheme
-                        {
-                            Reference = new OpenApiReference
-                            {
-                                Type = ReferenceType.SecurityScheme,
-                                Id = "Bearer"
-                            }
-                        },
-                        Array.Empty<string>()
-                    }
+                    [new OpenApiSecuritySchemeReference("Bearer", document)] = new List<string>()
                 });
 
                 var baseDir = AppContext.BaseDirectory;
@@ -151,7 +140,6 @@ namespace TaskManager.API
 
         public void Configure(IApplicationBuilder app, IWebHostEnvironment env)
         {
-            // Auto-migrate database
             if (env.IsDevelopment())
             {
                 using var scope = app.ApplicationServices.CreateScope();
@@ -168,7 +156,6 @@ namespace TaskManager.API
                 }
             }
 
-            // Middleware pipeline
             app.UseIpRateLimiting();
             app.UseMiddleware<ErrorHandlingMiddleware>();
 

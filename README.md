@@ -6,15 +6,15 @@ Gerenciador de tarefas full-stack com Kanban board, drag-and-drop e autenticaç�
 
 | Camada      | Stack                                                                     |
 |-------------|---------------------------------------------------------------------------|
-| Frontend    | React 18 · Vite 5 · React Router DOM 6 · @hello-pangea/dnd · react-hot-toast · Axios |
-| Backend     | C# .NET (netcoreapp3.1) · Clean Architecture · EF Core 3.1 · BCrypt.Net  |
+| Frontend    | TypeScript · React 18 · Vite 8 · React Router DOM 7 · @hello-pangea/dnd · react-hot-toast · Axios |
+| Backend     | C# · .NET 10 (LTS) · Clean Architecture · EF Core 10 · BCrypt.Net  |
 | Banco       | PostgreSQL 16                                                             |
 | Cache       | Redis 7 (cache distribuído de dados de usuário)                          |
 | Auth        | JWT Bearer (HMAC-SHA256 · access token 15 min · refresh token 7 dias)    |
 | Rate Limit  | AspNetCoreRateLimit (por IP)                                              |
-| Logs        | Serilog (console + arquivo rotacionado diariamente)                      |
-| Testes      | xUnit · Moq (unitários) · WebApplicationFactory + EF InMemory (integração) |
-| Infra       | Docker · Docker Compose · Nginx · GitHub Actions (CI/CD)                 |
+| Logs        | Serilog (console + arquivo de erros com rotação diária)                      |
+| Testes      | xUnit · Moq (unitários) · WebApplicationFactory + Testcontainers (integração) · Vitest + Testing Library (frontend) |
+| Infra       | Docker · Docker Compose · Nginx · GitHub Actions (CI)                    |
 
 ---
 
@@ -25,8 +25,10 @@ taskmanager/
 ├── docker-compose.yml
 ├── docker-compose.prod.yml
 ├── docs/
-│   ├── ARCHITECTURE.md
 │   └── v1/
+│       ├── 01_Visao_Geral.md        # Arquitetura (C4), modelo de dados, fluxos, riscos
+│       ├── 02_Requisitos.md         # Requisitos, contratos da API, regras de negócio
+│       └── 03_ADRs/                 # Decisões de arquitetura
 ├── backend/
 │   ├── Dockerfile
 │   ├── TaskManager.sln
@@ -35,13 +37,14 @@ taskmanager/
 │   ├── TaskManager.Infrastructure/  # AppDbContext (EF Core), Repositórios, Migrations
 │   ├── TaskManager.API/             # Controllers, Middleware, Program.cs, Startup.cs
 │   ├── TaskManager.Tests/           # Testes unitários (xUnit + Moq)
-│   └── TaskManager.IntegrationTests/# Testes de integração (WebApplicationFactory + EF InMemory)
+│   └── TaskManager.IntegrationTests/# Testes de integração (WebApplicationFactory + Testcontainers)
 └── frontend/
     ├── Dockerfile
     ├── nginx.conf
-    ├── vite.config.js
+    ├── vite.config.ts
     └── src/
-        ├── api/          # axiosConfig, tasksApi, authApi
+        ├── api/          # axiosConfig, session, tasksApi, authApi
+        ├── constants/    # taskStatus
         ├── context/      # AuthContext, TaskContext
         ├── components/
         │   ├── Board/    # Board, Column, TaskCard
@@ -49,6 +52,9 @@ taskmanager/
         │   ├── Layout/   # Header
         │   └── Modals/   # TaskModal, ConfirmModal
         ├── pages/        # LoginPage, BoardPage
+        ├── test/         # setup e factories
+        ├── types/        # auth, task
+        ├── utils/        # getErrorMessage
         └── styles/       # index.css
 ```
 
@@ -56,15 +62,18 @@ taskmanager/
 
 ## Arquitetura — Clean Architecture
 
-```
-API (HTTP · Controllers · Middleware · Swagger)
- └── Application (casos de uso · AuthService · TaskService · UserCacheService · DTOs)
-      └── Domain (entidades · interfaces de repositório · enums)
-           └── Infrastructure (AppDbContext · EF Core · Repositórios · Migrations)
+```mermaid
+graph LR
+    API["API<br/>Controllers · Middleware · Swagger"] --> APP["Application<br/>Serviços · DTOs"]
+    API -.->|"registro de DI"| INFRA["Infrastructure<br/>EF Core · Repositórios · Migrations"]
+    APP --> DOM["Domain<br/>Entidades · Interfaces · Enums"]
+    INFRA --> DOM
 ```
 
-Cada camada só referencia a camada imediatamente abaixo — sem dependências cruzadas.
-O `Startup.cs` registra todas as dependências via injeção de dependência do ASP.NET Core.
+As dependências apontam para o **Domain**, que não conhece nenhuma outra camada. Ele define as interfaces de repositório, e a **Infrastructure** as implementa.
+A **API** só referencia a Infrastructure para registrar as implementações e aplicar as migrations em desenvolvimento, no `Startup.cs`.
+
+A visão completa está em [docs/v1/01_Visao_Geral.md](docs/v1/01_Visao_Geral.md), e as decisões, nos [ADRs](docs/v1/03_ADRs).
 
 ---
 
@@ -81,8 +90,8 @@ O `Startup.cs` registra todas as dependências via injeção de dependência do 
 
 ### Para rodar em modo desenvolvimento (sem Docker)
 
-- [.NET 3.1 SDK](https://learn.microsoft.com/en-us/dotnet/core/install/linux-ubuntu) instalado no WSL
-- [Node.js](https://github.com/nvm-sh/nvm) ≥ 18 instalado no WSL (recomendado via `nvm`)
+- [.NET 10 SDK](https://learn.microsoft.com/en-us/dotnet/core/install/linux-ubuntu) instalado no WSL
+- [Node.js](https://github.com/nvm-sh/nvm) ≥ 24 instalado no WSL (recomendado via `nvm`)
 - PostgreSQL acessível (local no WSL ou via Docker)
 - Redis acessível (local no WSL ou via Docker)
 
@@ -94,8 +103,14 @@ O `Startup.cs` registra todas as dependências via injeção de dependência do 
 
 ```bash
 # Na raiz do projeto (dentro do WSL)
+
+# Apenas na primeira vez: gera a chave do JWT (o .env não é versionado)
+echo "JWT_KEY=$(openssl rand -base64 48)" > .env
+
 docker compose up --build
 ```
+
+API, Postgres e Redis ficam acessíveis apenas na própria máquina (`127.0.0.1`). O acesso externo passa pelo Nginx.
 
 O Docker Compose sobe os seguintes serviços na ordem correta:
 
@@ -125,12 +140,10 @@ cd backend
 # Restaurar pacotes
 dotnet restore
 
-# Criar migration inicial (apenas na primeira vez)
-dotnet ef migrations add InitialCreate \
-  --project TaskManager.Infrastructure \
-  --startup-project TaskManager.API
+# Instalar a ferramenta do EF Core (apenas na primeira vez)
+dotnet tool install --global dotnet-ef --version "10.0.*"
 
-# Aplicar migration
+# Aplicar as migrations
 dotnet ef database update \
   --project TaskManager.Infrastructure \
   --startup-project TaskManager.API
@@ -173,7 +186,15 @@ dotnet test TaskManager.IntegrationTests/TaskManager.IntegrationTests.csproj --v
 dotnet test --logger "console;verbosity=detailed"
 ```
 
-Os testes de integração usam `WebApplicationFactory` + EF Core InMemory e cobrem os fluxos de autenticação e CRUD de tarefas via HTTP real, sem dependência de banco externo.
+```bash
+cd frontend
+
+npm run lint
+npm test
+npm run build
+```
+
+Os testes de integração do backend usam `WebApplicationFactory` com PostgreSQL e Redis reais, criados e removidos automaticamente pelo Testcontainers. Para rodá-los, basta ter o Docker em execução.
 
 ---
 
@@ -222,7 +243,8 @@ Os testes de integração usam `WebApplicationFactory` + EF Core InMemory e cobr
   "statusValue": 0,
   "createdAt": "2024-01-01T00:00:00Z",
   "updatedAt": "2024-01-02T00:00:00Z | null",
-  "createdByUsername": "string | null"
+  "createdByUsername": "string | null",
+  "canEdit": true
 }
 ```
 
@@ -254,7 +276,7 @@ Os testes de integração usam `WebApplicationFactory` + EF Core InMemory e cobr
 O fluxo de autenticacao usa dois tokens:
 
 - **Access token (JWT)** — validade de **15 minutos**. Enviado no header `Authorization: Bearer {token}`.
-- **Refresh token** — token opaco persistido no banco. Expira por **inatividade de 15 minutos** ou após **7 dias absolutos**. Use `POST /api/auth/refresh` para obter um novo par de tokens antes do access token vencer.
+- **Refresh token** — token opaco, do qual o banco guarda apenas o hash SHA-256. Expira por **inatividade de 15 minutos** ou após **7 dias absolutos**. Use `POST /api/auth/refresh` para obter um novo par de tokens antes do access token vencer.
 
 A rotacao de refresh token e automatica: a cada chamada a `/refresh`, o token anterior e invalidado e um novo par e emitido. Sempre armazene o token mais recente.
 
@@ -266,10 +288,10 @@ Para logout, chame `POST /api/auth/revoke` com o refresh token atual — ele ser
 
 Os logs são escritos via **Serilog** em dois destinos:
 
-- **Console** — formato compacto, colorido
-- **Arquivo** — `logs/taskmanager-YYYYMMDD.log`, rotação diária, retém 7 dias
+- **Console** — eventos a partir de `Information`. No Docker: `docker compose logs -f api`
+- **Arquivo** — apenas erros, em `logs/taskmanager-YYYYMMDD.txt`, com rotação diária e retenção de 7 dias
 
-Em produção (Docker), os logs ficam no bind mount `./logs` mapeado para `/app/logs` no container.
+No Docker, os arquivos ficam no bind mount `./logs` mapeado para `/app/logs` no container.
 
 ---
 
@@ -284,18 +306,22 @@ Em produção (Docker), os logs ficam no bind mount `./logs` mapeado para `/app/
 | `Jwt__Audience`                        | Audience do token                           |
 | `AllowedOrigins__0`                    | URL do frontend (CORS)                      |
 
-> !! Em produção, substitua `Jwt__Key` por um valor secreto seguro. Use `docker-compose.prod.yml` com variáveis de ambiente via secrets do GitHub Actions.
+> A API não inicia sem uma `Jwt__Key` de pelo menos 32 caracteres. No Docker, ela vem de `JWT_KEY`, no arquivo `.env` (veja `.env.example`). Em produção, use `docker-compose.prod.yml` com as variáveis de ambiente definidas no servidor.
 
 ---
 
-## CI/CD
+## CI
 
-O pipeline GitHub Actions (`.github/workflows/deploy.yml`) executa em todos os branches:
+O workflow do GitHub Actions (`.github/workflows/ci.yml`) executa em todos os branches e pull requests:
 
-1. **test** — restaura dependencias, roda testes unitarios e de integracao
-2. **deploy** (apenas na branch `main`) — faz build das imagens Docker e sobe o ambiente de producao com `docker-compose.prod.yml`
+- **Backend:** testes unitários e de integração
+- **Frontend:** lint, testes e build com checagem de tipos
 
-As variaveis sensiveis de producao (`DB_PASSWORD`, `JWT_KEY`, `JWT_ISSUER`, `JWT_AUDIENCE`, `ALLOWED_ORIGIN`) sao injetadas via secrets do repositorio.
+Não há deploy automatizado. Para subir o ambiente de produção em um servidor, defina `DB_PASSWORD`, `JWT_KEY`, `JWT_ISSUER`, `JWT_AUDIENCE` e `ALLOWED_ORIGIN` no ambiente e execute:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+```
 
 ---
 
@@ -314,12 +340,13 @@ As variaveis sensiveis de producao (`DB_PASSWORD`, `JWT_KEY`, `JWT_ISSUER`, `JWT
 - Roteamento com React Router DOM (rota privada)
 - Cache distribuído de dados de usuário via Redis
 - Rate limiting por IP (AspNetCoreRateLimit)
-- Tarefas vinculadas ao usuário criador (`createdByUsername`)
+- Board compartilhado, com edição e exclusão restritas ao criador da tarefa
 - Logs estruturados com Serilog
 - Testes unitários (xUnit + Moq)
-- Testes de integração (WebApplicationFactory + EF Core InMemory)
+- Testes de integração (WebApplicationFactory + PostgreSQL e Redis reais via Testcontainers)
+- Testes de frontend (Vitest + Testing Library)
 - Swagger/OpenAPI com autenticação JWT integrada
 - Docker Compose com init container para migrations (postgres + redis + migrator + api + frontend)
 - `docker-compose.prod.yml` para overrides de produção com secrets
 - Nginx como reverse proxy para o frontend
-- Pipeline CI/CD com GitHub Actions
+- CI com GitHub Actions

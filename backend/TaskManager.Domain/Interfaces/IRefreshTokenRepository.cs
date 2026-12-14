@@ -6,9 +6,9 @@ namespace TaskManager.Domain.Interfaces
 {
     public interface IRefreshTokenRepository
     {
-        Task<RefreshToken> GetByTokenAsync(string token);
+        Task<RefreshToken> GetByTokenHashAsync(string tokenHash);
         Task<RefreshToken> CreateAsync(RefreshToken refreshToken);
-        Task UpdateAsync(RefreshToken refreshToken);
+        Task<bool> TryRevokeAsync(Guid id);
         Task RevokeAllForUserAsync(Guid userId);
     }
 }

@@ -1,16 +1,23 @@
-import { useState } from 'react'
+import { useState, type ChangeEvent, type MouseEvent } from 'react'
 import toast from 'react-hot-toast'
+import { TASK_STATUSES } from '../../constants/taskStatus'
 import { useTasks } from '../../context/TaskContext'
+import type { Task, TaskStatus } from '../../types/task'
+import { getErrorMessage } from '../../utils/getErrorMessage'
 
-const STATUS_OPTIONS = [
-  { value: 0, label: 'Novo' },
-  { value: 1, label: 'Em Andamento' },
-  { value: 2, label: 'Finalizado' },
-]
+interface TaskModalProps {
+  task?: Task
+  onClose: () => void
+}
 
-export default function TaskModal({ task = null, onClose }) {
+interface FormErrors {
+  title?: string
+  description?: string
+}
+
+export default function TaskModal({ task, onClose }: TaskModalProps) {
   const { createTask, updateTask } = useTasks()
-  const isEditing = !!task
+  const isEditing = task !== undefined
 
   const [form, setForm] = useState({
     title: task?.title ?? '',
@@ -18,10 +25,10 @@ export default function TaskModal({ task = null, onClose }) {
     status: task?.statusValue ?? 0,
   })
   const [saving, setSaving] = useState(false)
-  const [errors, setErrors] = useState({})
+  const [errors, setErrors] = useState<FormErrors>({})
 
   const validate = () => {
-    const errs = {}
+    const errs: FormErrors = {}
     if (!form.title.trim()) errs.title = 'Título é obrigatório'
     else if (form.title.length > 200) errs.title = 'Máximo 200 caracteres'
     if (form.description.length > 1000) errs.description = 'Máximo 1000 caracteres'
@@ -29,38 +36,35 @@ export default function TaskModal({ task = null, onClose }) {
     return Object.keys(errs).length === 0
   }
 
-  const handleChange = (e) => {
+  const handleChange = (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     const { name, value } = e.target
     setForm((prev) => ({ ...prev, [name]: value }))
-    if (errors[name]) setErrors((prev) => ({ ...prev, [name]: undefined }))
+    setErrors((prev) => ({ ...prev, [name]: undefined }))
   }
 
   const handleSubmit = async () => {
     if (!validate()) return
     setSaving(true)
     try {
-      if (isEditing) {
+      const title = form.title.trim()
+      const description = form.description.trim() || null
+      if (task) {
         await updateTask(task.id, {
-          title: form.title.trim(),
-          description: form.description.trim() || null,
-          status: Number(form.status),
+          title,
+          description,
+          status: Number(form.status) as TaskStatus,
         })
       } else {
-        await createTask({
-          title: form.title.trim(),
-          description: form.description.trim() || null,
-        })
+        await createTask({ title, description })
       }
       onClose()
-    } catch (err) {
-      const msg = err.response?.data?.error || 'Erro ao salvar tarefa'
-      toast.error(msg)
-    } finally {
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'Erro ao salvar tarefa'))
       setSaving(false)
     }
   }
 
-  const handleOverlayClick = (e) => {
+  const handleOverlayClick = (e: MouseEvent) => {
     if (e.target === e.currentTarget) onClose()
   }
 
@@ -113,7 +117,7 @@ export default function TaskModal({ task = null, onClose }) {
                 value={form.status}
                 onChange={handleChange}
               >
-                {STATUS_OPTIONS.map((opt) => (
+                {TASK_STATUSES.map((opt) => (
                   <option key={opt.value} value={opt.value}>{opt.label}</option>
                 ))}
               </select>

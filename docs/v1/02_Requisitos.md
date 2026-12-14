@@ -30,7 +30,7 @@
 ### RF-002 — Autenticação de Usuário
 
 - O sistema deve permitir que um usuário autenticado faça login informando `username` e `password`
-- Se o username não existir, o sistema deve retornar HTTP 404
+- Se o username não existir, a resposta deve ser idêntica à de senha incorreta, para não revelar quais usuários existem
 - Se a senha estiver incorreta, o sistema deve retornar HTTP 401
 - Após login bem-sucedido, o sistema deve retornar um access token JWT e um refresh token
 
@@ -70,18 +70,21 @@
 
 - O sistema deve permitir a atualização do título, da descrição e do status de uma tarefa existente em uma única operação
 - Todos os campos são obrigatórios na atualização completa
+- Apenas quem criou a tarefa pode realizar esta operação. Caso contrário, retorna HTTP 403 (ver RN-002)
 
 ### RF-009 — Atualização de Status (Drag-and-Drop)
 
 - O sistema deve permitir a atualização isolada do status de uma tarefa sem modificar título ou descrição
 - Este endpoint é utilizado pelo frontend no evento de drag-and-drop entre colunas Kanban
 - O status deve ser um valor inteiro válido: 0 (Novo), 1 (Em Andamento) ou 2 (Finalizado)
+- Apenas quem criou a tarefa pode realizar esta operação. Caso contrário, retorna HTTP 403 (ver RN-002)
 
 ### RF-010 — Exclusão de Tarefa
 
 - O sistema deve permitir a exclusão permanente de uma tarefa pelo seu ID
 - A exclusão deve ser confirmada pelo usuário via modal de confirmação no frontend antes de a requisição ser enviada
 - A operação é irreversível e retorna HTTP 204 em caso de sucesso
+- Apenas quem criou a tarefa pode realizar esta operação. Caso contrário, retorna HTTP 403 (ver RN-002)
 
 ### RF-011 — Interface Kanban
 
@@ -127,13 +130,14 @@
 ### RNF-005 — Testabilidade
 
 - O sistema deve possuir testes unitários para todos os serviços da camada Application
-- O sistema deve possuir testes de integração que exercitem os endpoints HTTP completos com banco de dados em memória
+- O sistema deve possuir testes de integração que exercitem os endpoints HTTP completos com PostgreSQL e Redis reais
 - Os testes devem ser executados automaticamente no pipeline de CI a cada push ou pull request
 
 ### RNF-006 — Observabilidade
 
 - O backend deve registrar em arquivo todos os erros não tratados com stack trace completo via Serilog
-- Os logs devem ser rotativos por dia e mantidos por 7 dias (`retainedFileCountLimit: 7`)
+- O backend deve registrar no console os eventos a partir do nível `Information`
+- Os arquivos de log devem ser rotativos por dia e mantidos por 7 dias (`retainedFileCountLimit: 7`)
 - Os logs de produção devem ser acessíveis no host via volume Docker (`./logs → /app/logs`)
 
 ### RNF-007 — Portabilidade e Reprodutibilidade
@@ -165,8 +169,10 @@
 
 - O refresh token deve ser gerado com 64 bytes criptograficamente aleatórios (via `RandomNumberGenerator`)
 - Cada uso do refresh token deve gerar um novo par de tokens e invalidar o anterior (rotação obrigatória)
+- Se o mesmo refresh token for usado simultaneamente, apenas uma das requisições deve ser aceita
 - O refresh token deve expirar em 15 minutos de inatividade ou 7 dias em absoluto, o que ocorrer primeiro
 - O banco de dados deve registrar o status de revogação de cada refresh token
+- O banco de dados deve armazenar apenas o hash SHA-256 do refresh token, nunca o valor original
 
 ### RS-004 — Hash de senhas
 
@@ -178,6 +184,7 @@
 - Os endpoints `/api/auth/login` e `/api/auth/register` devem aceitar no máximo 5 requisições por minuto por IP
 - Os demais endpoints devem aceitar no máximo 100 requisições por minuto por IP
 - Requisições acima do limite devem ser rejeitadas com HTTP 429 Too Many Requests
+- A porta da API não deve ser exposta externamente: o IP do cliente vem do header `X-Real-IP`, confiável apenas quando definido pelo Nginx
 - O rate limiting deve ser o primeiro middleware no pipeline, antes do roteamento e da autenticação
 
 ### RS-006 — CORS restrito
@@ -189,7 +196,8 @@
 ### RS-007 — Secrets em produção
 
 - Senhas de banco de dados, chaves JWT e outros segredos nunca devem estar hardcoded nas imagens Docker
-- Em produção, todos os secrets devem ser injetados via variáveis de ambiente, gerenciadas por GitHub Actions Secrets
+- A API não deve iniciar sem uma chave JWT de pelo menos 32 caracteres
+- Em produção, todos os secrets devem ser injetados via variáveis de ambiente definidas no servidor
 
 ### RS-008 — Logs sem dados sensíveis
 
@@ -205,7 +213,7 @@
 | Método | Endpoint | Auth | Descrição | Resposta |
 |---|---|---|---|---|
 | POST | `/api/auth/register` | Não | Cadastrar novo usuário | 201 `{token, refreshToken, username}` / 409 |
-| POST | `/api/auth/login` | Não | Autenticar usuário | 200 `{token, refreshToken, username}` / 401 / 404 |
+| POST | `/api/auth/login` | Não | Autenticar usuário | 200 `{token, refreshToken, username}` / 401 |
 | POST | `/api/auth/refresh` | Não | Renovar access token via refresh token | 200 `{token, refreshToken, username}` / 401 |
 | POST | `/api/auth/revoke` | Não | Revogar refresh token (logout) | 204 / 400 |
 
@@ -216,9 +224,9 @@
 | GET | `/api/tasks` | JWT | Listar tarefas paginadas com filtro opcional por status | 200 `PagedResult<TaskDto>` / 401 |
 | GET | `/api/tasks/{id}` | JWT | Buscar tarefa por ID | 200 `TaskDto` / 401 / 404 |
 | POST | `/api/tasks` | JWT | Criar nova tarefa | 201 `TaskDto` / 400 / 401 |
-| PUT | `/api/tasks/{id}` | JWT | Atualizar tarefa completa | 200 `TaskDto` / 400 / 401 / 404 |
-| PATCH | `/api/tasks/{id}/status` | JWT | Atualizar apenas o status | 200 `TaskDto` / 400 / 401 / 404 |
-| DELETE | `/api/tasks/{id}` | JWT | Excluir tarefa | 204 / 401 / 404 |
+| PUT | `/api/tasks/{id}` | JWT | Atualizar tarefa completa | 200 `TaskDto` / 400 / 401 / 403 / 404 |
+| PATCH | `/api/tasks/{id}/status` | JWT | Atualizar apenas o status | 200 `TaskDto` / 400 / 401 / 403 / 404 |
+| DELETE | `/api/tasks/{id}` | JWT | Excluir tarefa | 204 / 401 / 403 / 404 |
 
 ### Estruturas de Dados
 
@@ -243,7 +251,8 @@
   "statusValue": 1,
   "createdAt": "2026-05-14T19:00:00Z",
   "updatedAt": "2026-05-14T20:30:00Z",
-  "createdByUsername": "lais.c"
+  "createdByUsername": "lais.c",
+  "canEdit": true
 }
 ```
 
@@ -287,10 +296,12 @@ O campo `status` é um enumerador inteiro com três valores possíveis:
 
 Qualquer transição entre os três estados é permitida, em qualquer direção.
 
-### RN-002 Visibilidade de Tarefas
+### RN-002 Visibilidade e Permissões de Tarefas
 
-Atualmente, todas as tarefas são visíveis para qualquer usuário autenticado, independentemente de quem as criou.<br/>
-O campo `created_by_user_id` registra o autor para fins de auditoria e exibição, mas não restringe o acesso.
+Todas as tarefas são visíveis para qualquer usuário autenticado, independentemente de quem as criou.<br/>
+O campo `created_by_user_id` registra o autor, e somente ele pode editar, mover ou excluir a tarefa. Para os demais, a API responde HTTP 403.<br/>
+Tarefas sem autor (anteriores ao vínculo, ou cujo usuário foi excluído) podem ser alteradas por qualquer usuário autenticado.<br/>
+O campo `canEdit` do `TaskDto` informa ao frontend se o usuário atual tem essa permissão.
 
 
 ### RN-003 Ciclo de Vida do Refresh Token

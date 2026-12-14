@@ -37,22 +37,16 @@ namespace TaskManager.API.Controllers
         /// </remarks>
         /// <param name="dto">Credenciais de acesso</param>
         /// <response code="200">Login realizado. Retorna access token, refresh token e username.</response>
-        /// <response code="401">Senha incorreta.</response>
-        /// <response code="404">Usuário não encontrado.</response>
+        /// <response code="401">Usuário ou senha inválidos. A resposta não indica qual dos dois.</response>
         [HttpPost("login")]
         [ProducesResponseType(typeof(AuthResponseDto), StatusCodes.Status200OK)]
-        [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         public async Task<IActionResult> Login([FromBody] LoginDto dto)
         {
-            var exists = await _userRepository.ExistsAsync(dto.Username);
-            if (!exists)
-                return NotFound(new { error = "Usuário não encontrado" });
-
             var result = await _authService.LoginAsync(dto);
 
             if (result is null)
-                return Unauthorized(new { error = "Senha incorreta" });
+                return Unauthorized(new { error = "Usuário ou senha inválidos" });
 
             return Ok(result);
         }

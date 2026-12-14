@@ -1,26 +1,27 @@
 import { Droppable } from '@hello-pangea/dnd'
+import { TASK_STATUS } from '../../constants/taskStatus'
+import type { Task, TaskStatus } from '../../types/task'
 import TaskCard from './TaskCard'
 
-const COLUMN_CONFIG = {
-  0: { title: 'Novo',          dotClass: 'column__dot--new',      droppableId: 'col-0' },
-  1: { title: 'Em Andamento',  dotClass: 'column__dot--progress', droppableId: 'col-1' },
-  2: { title: 'Finalizado',    dotClass: 'column__dot--done',     droppableId: 'col-2' },
+interface ColumnProps {
+  status: TaskStatus
+  tasks: Task[]
 }
 
-export default function Column({ statusValue, tasks }) {
-  const config = COLUMN_CONFIG[statusValue]
+export default function Column({ status, tasks }: ColumnProps) {
+  const { label, modifier } = TASK_STATUS[status]
 
   return (
     <div className="column">
       <div className="column__header">
         <span className="column__title">
-          <span className={`column__dot ${config.dotClass}`} />
-          {config.title}
+          <span className={`column__dot column__dot--${modifier}`} />
+          {label}
         </span>
         <span className="column__count">{tasks.length}</span>
       </div>
 
-      <Droppable droppableId={config.droppableId}>
+      <Droppable droppableId={String(status)}>
         {(provided, snapshot) => (
           <div
             ref={provided.innerRef}

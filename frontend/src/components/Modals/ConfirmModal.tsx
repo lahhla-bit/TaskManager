@@ -1,6 +1,22 @@
-import { useState } from 'react'
+import { useState, type MouseEvent } from 'react'
+import toast from 'react-hot-toast'
+import { getErrorMessage } from '../../utils/getErrorMessage'
 
-export default function ConfirmModal({ title, message, confirmLabel = 'Excluir', onConfirm, onClose }) {
+interface ConfirmModalProps {
+  title: string
+  message: string
+  confirmLabel?: string
+  onConfirm: () => Promise<void>
+  onClose: () => void
+}
+
+export default function ConfirmModal({
+  title,
+  message,
+  confirmLabel = 'Excluir',
+  onConfirm,
+  onClose,
+}: ConfirmModalProps) {
   const [loading, setLoading] = useState(false)
 
   const handleConfirm = async () => {
@@ -8,12 +24,13 @@ export default function ConfirmModal({ title, message, confirmLabel = 'Excluir',
     try {
       await onConfirm()
       onClose()
-    } finally {
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'Erro ao excluir tarefa'))
       setLoading(false)
     }
   }
 
-  const handleOverlayClick = (e) => {
+  const handleOverlayClick = (e: MouseEvent) => {
     if (e.target === e.currentTarget) onClose()
   }
 

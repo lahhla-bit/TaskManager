@@ -5,6 +5,8 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
+using TaskManager.Application.Exceptions;
+using TaskManager.Domain.Exceptions;
 
 namespace TaskManager.API.Middleware
 {
@@ -24,6 +26,15 @@ namespace TaskManager.API.Middleware
             try
             {
                 await _next(context);
+            }
+            catch (Exception ex) when (ex is ForbiddenAccessException || ex is DuplicateUsernameException)
+            {
+                _logger.LogWarning(
+                    "Request rejected on {Method} {Path}: {Message}",
+                    context.Request.Method,
+                    context.Request.Path,
+                    ex.Message);
+                await HandleExceptionAsync(context, ex);
             }
             catch (Exception ex)
             {
@@ -56,7 +67,11 @@ namespace TaskManager.API.Middleware
                     statusCode = HttpStatusCode.Unauthorized;
                     message = "Unauthorized";
                     break;
-                case InvalidOperationException _:
+                case ForbiddenAccessException _:
+                    statusCode = HttpStatusCode.Forbidden;
+                    message = exception.Message;
+                    break;
+                case DuplicateUsernameException _:
                     statusCode = HttpStatusCode.Conflict;
                     message = exception.Message;
                     break;

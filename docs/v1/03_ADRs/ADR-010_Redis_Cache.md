@@ -4,6 +4,8 @@
 **Data:** 2026-05<br/>
 **Autora:** Lais Costa
 
+> **Atualização (2026-12):** a listagem (`GET /api/tasks`) passou a obter o autor por JOIN no repositório. Resolver os usernames em paralelo pelo cache usava o mesmo `DbContext` de forma concorrente e falhava com o cache vazio. O `UserCacheService` segue em uso nas operações sobre uma única tarefa.
+
 ---
 
 ## Contexto
@@ -61,7 +63,7 @@ redis:
 
 ### Integração com `IDistributedCache`
 
-O uso da abstração `IDistributedCache` (e não de `IConnectionMultiplexer` diretamente) é intencional: permite substituir o Redis por qualquer outro provedor de cache distribuído (SQL Server, NCache, etc.) sem alterar `UserCacheService`. Em testes de integração, a implementação InMemory da interface é usada automaticamente pelo `WebApplicationFactory`.
+O uso da abstração `IDistributedCache` (e não de `IConnectionMultiplexer` diretamente) é intencional: permite substituir o Redis por qualquer outro provedor de cache distribuído (SQL Server, NCache, etc.) sem alterar `UserCacheService`. Os testes de integração usam um Redis real, via Testcontainers.
 
 ---
 

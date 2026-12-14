@@ -1,18 +1,21 @@
-import { useState } from 'react'
+import { useState, type ChangeEvent, type FormEvent } from 'react'
 import { useAuth } from '../context/AuthContext'
+import { getErrorMessage } from '../utils/getErrorMessage'
+
+type Mode = 'login' | 'register'
 
 export default function LoginPage() {
   const { login, register, loading } = useAuth()
-  const [mode, setMode] = useState('login') // 'login' | 'register'
+  const [mode, setMode] = useState<Mode>('login')
   const [form, setForm] = useState({ username: '', password: '' })
   const [error, setError] = useState('')
 
-  const handleChange = (e) => {
+  const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
     setError('')
     setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }))
   }
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
     if (!form.username.trim() || !form.password.trim()) {
       setError('Preencha todos os campos')
@@ -26,7 +29,7 @@ export default function LoginPage() {
       if (mode === 'login') await login(form)
       else await register(form)
     } catch (err) {
-      setError(err.response?.data?.error || (mode === 'login' ? 'Usuário ou senha inválidos' : 'Não foi possível criar a conta'))
+      setError(getErrorMessage(err, mode === 'login' ? 'Não foi possível entrar' : 'Não foi possível criar a conta'))
     }
   }
 

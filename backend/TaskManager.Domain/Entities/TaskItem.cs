@@ -25,6 +25,13 @@ namespace TaskManager.Domain.Entities
             CreatedByUserId = createdByUserId;
         }
 
+        /// <summary>
+        /// Só o criador pode alterar ou excluir a tarefa. Tarefas sem criador (anteriores ao
+        /// vínculo, ou cujo usuário foi removido) continuam abertas, senão ninguém poderia geri-las.
+        /// </summary>
+        public bool CanBeModifiedBy(Guid userId) =>
+            CreatedByUserId == null || CreatedByUserId == userId;
+
         public void UpdateDetails(string title, string description)
         {
             Title = title;

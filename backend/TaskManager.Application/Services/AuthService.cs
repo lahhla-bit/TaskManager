@@ -16,6 +16,9 @@ namespace TaskManager.Application.Services
 {
     public class AuthService : IAuthService
     {
+        private static readonly string DummyPasswordHash =
+            BCrypt.Net.BCrypt.HashPassword(Guid.NewGuid().ToString());
+
         private readonly IUserRepository _userRepository;
         private readonly IRefreshTokenRepository _refreshTokenRepository;
         private readonly IConfiguration _configuration;
@@ -45,7 +48,9 @@ namespace TaskManager.Application.Services
 
             var user = await _userRepository.GetByUsernameAsync(dto.Username);
 
-            if (user is null || !BCrypt.Net.BCrypt.Verify(dto.Password, user.PasswordHash))
+            var passwordMatches = BCrypt.Net.BCrypt.Verify(dto.Password, user?.PasswordHash ?? DummyPasswordHash);
+
+            if (user is null || !passwordMatches)
             {
                 _logger.LogWarning("Failed login attempt for user: {Username}", dto.Username);
                 return null;
@@ -59,7 +64,7 @@ namespace TaskManager.Application.Services
             return new AuthResponseDto
             {
                 Token = accessToken,
-                RefreshToken = refreshToken.Token,
+                RefreshToken = refreshToken,
                 Username = user.Username
             };
         }
@@ -80,24 +85,22 @@ namespace TaskManager.Application.Services
             return new AuthResponseDto
             {
                 Token = accessToken,
-                RefreshToken = refreshToken.Token,
+                RefreshToken = refreshToken,
                 Username = created.Username
             };
         }
 
-        public async Task<AuthResponseDto?> RefreshTokenAsync(string token)
+        public async Task<AuthResponseDto> RefreshTokenAsync(string token)
         {
-            var stored = await _refreshTokenRepository.GetByTokenAsync(token);
+            var stored = await _refreshTokenRepository.GetByTokenHashAsync(HashToken(token));
 
-            if (stored is null || !stored.IsActive(InactivityMinutes))
+            if (stored is null
+                || !stored.IsActive(InactivityMinutes)
+                || !await _refreshTokenRepository.TryRevokeAsync(stored.Id))
             {
                 _logger.LogWarning("Invalid or expired refresh token used");
                 return null;
             }
-
-            // Rotação: revogar o token antigo e emitir um novo par
-            stored.Revoke();
-            await _refreshTokenRepository.UpdateAsync(stored);
 
             var newAccessToken = GenerateJwtToken(stored.User);
             var newRefreshToken = await CreateRefreshTokenAsync(stored.UserId);
@@ -107,38 +110,39 @@ namespace TaskManager.Application.Services
             return new AuthResponseDto
             {
                 Token = newAccessToken,
-                RefreshToken = newRefreshToken.Token,
+                RefreshToken = newRefreshToken,
                 Username = stored.User.Username
             };
         }
 
         public async Task<bool> RevokeTokenAsync(string token)
         {
-            var stored = await _refreshTokenRepository.GetByTokenAsync(token);
+            var stored = await _refreshTokenRepository.GetByTokenHashAsync(HashToken(token));
 
-            if (stored is null || stored.IsRevoked)
+            if (stored is null || !await _refreshTokenRepository.TryRevokeAsync(stored.Id))
                 return false;
-
-            stored.Revoke();
-            await _refreshTokenRepository.UpdateAsync(stored);
 
             _logger.LogInformation("Refresh token revoked for user: {UserId}", stored.UserId);
             return true;
         }
 
-        private async Task<RefreshToken> CreateRefreshTokenAsync(Guid userId)
+        private async Task<string> CreateRefreshTokenAsync(Guid userId)
         {
             var tokenBytes = new byte[64];
             RandomNumberGenerator.Fill(tokenBytes);
             var token = Convert.ToBase64String(tokenBytes);
 
             var refreshToken = new RefreshToken(
-                token,
+                HashToken(token),
                 userId,
                 DateTime.UtcNow.AddDays(AbsoluteExpiryDays));
 
-            return await _refreshTokenRepository.CreateAsync(refreshToken);
+            await _refreshTokenRepository.CreateAsync(refreshToken);
+            return token;
         }
+
+        private static string HashToken(string token) =>
+            Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
 
         private string GenerateJwtToken(User user)
         {

@@ -15,8 +15,6 @@ namespace TaskManager.IntegrationTests.Tasks
 
         public TasksIntegrationTests(TaskManagerFactory factory) => _factory = factory;
 
-        // Listagem
-
         [Fact]
         public async Task GetAll_Autenticado_Retorna200ComResultadoPaginado()
         {
@@ -41,7 +39,6 @@ namespace TaskManager.IntegrationTests.Tasks
             var auth = await TestHelpers.RegisterAsync(client, $"filter_{Guid.NewGuid():N}");
             client.WithAuth(auth.Token);
 
-            // Cria 2 tasks com status Novo (0) e 1 com Em Andamento (1)
             await client.PostJsonAsync("/api/tasks", new { Title = "Novo A", Description = "" });
             await client.PostJsonAsync("/api/tasks", new { Title = "Novo B", Description = "" });
             var inProgressTask = await (await client.PostJsonAsync("/api/tasks", new { Title = "Em Andamento", Description = "" }))
@@ -53,12 +50,28 @@ namespace TaskManager.IntegrationTests.Tasks
             var body = await response.ReadJsonAsync<PagedResult<TaskDto>>();
 
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-            // Todas as tasks retornadas devem ter statusValue == 1
             Assert.All(body.Items, t => Assert.Equal(1, t.StatusValue));
             Assert.Contains(body.Items, t => t.Id == inProgressTask.Id);
         }
 
-        // Criação
+        [Fact]
+        public async Task GetAll_ComCacheVazioEVariosAutores_RetornaOsNomesDosAutores()
+        {
+            var client = _factory.CreateClient();
+            var usernames = Enumerable.Range(0, 3).Select(_ => $"autor_{Guid.NewGuid():N}").ToList();
+            foreach (var username in usernames)
+            {
+                client.WithAuth((await TestHelpers.RegisterAsync(client, username)).Token);
+                await client.PostJsonAsync("/api/tasks", new { Title = "Task", Description = "" });
+            }
+            await _factory.ClearCacheAsync();
+
+            var response = await client.GetAsync("/api/tasks");
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var body = await response.ReadJsonAsync<PagedResult<TaskDto>>();
+            Assert.Superset(usernames.ToHashSet(), body.Items.Select(t => t.CreatedByUsername).ToHashSet());
+        }
 
         [Fact]
         public async Task CreateTask_Autenticado_Retorna201ComCreatedByUsername()
@@ -80,10 +93,8 @@ namespace TaskManager.IntegrationTests.Tasks
             Assert.NotEqual(Guid.Empty, body.Id);
             Assert.Equal("Minha primeira task", body.Title);
             Assert.Equal(username, body.CreatedByUsername);
-            Assert.Equal(0, body.StatusValue); // sempre começa como Novo
+            Assert.Equal(0, body.StatusValue);
         }
-
-        // Busca por ID
 
         [Fact]
         public async Task GetById_TaskExistente_Retorna200()
@@ -114,8 +125,6 @@ namespace TaskManager.IntegrationTests.Tasks
 
             Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         }
-
-        // Atualização
 
         [Fact]
         public async Task UpdateTask_DadosValidos_Retorna200ComCamposAtualizados()
@@ -158,10 +167,8 @@ namespace TaskManager.IntegrationTests.Tasks
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
             var body = await response.ReadJsonAsync<TaskDto>();
-            Assert.Equal(2, body.StatusValue); // Finalizado
+            Assert.Equal(2, body.StatusValue);
         }
-
-        // Exclusão
 
         [Fact]
         public async Task DeleteTask_TaskExistente_Retorna204_EntaoGetRetorna404()
@@ -179,8 +186,6 @@ namespace TaskManager.IntegrationTests.Tasks
             var getResponse = await client.GetAsync($"/api/tasks/{created.Id}");
             Assert.Equal(HttpStatusCode.NotFound, getResponse.StatusCode);
         }
-
-        // Visibilidade entre usuários
 
         [Fact]
         public async Task TasksDeUsuarioA_SaoVisivelParaUsuarioB()
@@ -204,7 +209,35 @@ namespace TaskManager.IntegrationTests.Tasks
             var pagedResult = await listResponse.ReadJsonAsync<PagedResult<TaskDto>>();
 
             Assert.Equal(HttpStatusCode.OK, listResponse.StatusCode);
-            Assert.Contains(pagedResult.Items, t => t.Id == createdByA.Id);
+            var listada = Assert.Single(pagedResult.Items, t => t.Id == createdByA.Id);
+            Assert.Equal(authA.Username, listada.CreatedByUsername);
+        }
+
+        [Fact]
+        public async Task ModificarTaskDeOutroUsuario_Retorna403_EPreservaATask()
+        {
+            var clientA = _factory.CreateClient();
+            var clientB = _factory.CreateClient();
+            clientA.WithAuth((await TestHelpers.RegisterAsync(clientA, $"dono_{Guid.NewGuid():N}")).Token);
+            clientB.WithAuth((await TestHelpers.RegisterAsync(clientB, $"outro_{Guid.NewGuid():N}")).Token);
+
+            var task = await (await clientA.PostJsonAsync("/api/tasks", new { Title = "Do A", Description = "" }))
+                .ReadJsonAsync<TaskDto>();
+            Assert.True(task.CanEdit);
+
+            var url = $"/api/tasks/{task.Id}";
+            var put = await clientB.PutJsonAsync(url, new { Title = "Invadida", Description = "", Status = 2 });
+            var patch = await clientB.PatchJsonAsync($"{url}/status", new { Status = 2 });
+            var delete = await clientB.DeleteAsync(url);
+
+            Assert.Equal(HttpStatusCode.Forbidden, put.StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, patch.StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, delete.StatusCode);
+
+            var vistaPorB = await (await clientB.GetAsync(url)).ReadJsonAsync<TaskDto>();
+            Assert.Equal("Do A", vistaPorB.Title);
+            Assert.Equal(0, vistaPorB.StatusValue);
+            Assert.False(vistaPorB.CanEdit);
         }
 
         [Fact]

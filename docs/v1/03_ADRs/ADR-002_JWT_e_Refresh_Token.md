@@ -64,8 +64,8 @@ sequenceDiagram
 | Formato | Base64 URL-safe, 512 caracteres máximos |
 | Validade absoluta | 7 dias a partir da criação |
 | Expiração por inatividade | 15 minutos sem uso |
-| Rotação | Obrigatória. O token antigo é revogado imediatamente ao ser usado |
-| Persistência | Tabela `refresh_tokens` no PostgreSQL |
+| Rotação | Obrigatória. O token antigo é revogado imediatamente ao ser usado, por um `UPDATE` condicional que aceita um único vencedor em usos simultâneos |
+| Persistência | Tabela `refresh_tokens` no PostgreSQL, apenas como hash SHA-256 (desde 2026-12) |
 
 ### Regras de Validação do Refresh Token
 
@@ -107,4 +107,4 @@ Um refresh token é aceito somente quando **todas** as condições abaixo forem 
 
 ---
 
-*ADR-002 última revisão em 2026-05-19*
+*ADR-002 última revisão em 2026-12-13*
