@@ -1,56 +1,64 @@
-import { createContext, useContext, useState, useCallback } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { createContext, useCallback, useContext, useState, type ReactNode } from 'react'
 import toast from 'react-hot-toast'
+import { useNavigate } from 'react-router-dom'
 import { authApi } from '../api/authApi'
-import { endSession, getToken, saveSession } from '../api/session'
+import { endSession, getToken, getUsername, saveSession } from '../api/session'
+import type { AuthResponse, Credentials } from '../types/auth'
 
-const AuthContext = createContext(null)
+interface AuthContextValue {
+  username: string | null
+  isAuthenticated: boolean
+  loading: boolean
+  login: (credentials: Credentials) => Promise<void>
+  register: (credentials: Credentials) => Promise<void>
+  logout: () => Promise<void>
+}
 
-export function AuthProvider({ children }) {
-  const [username, setUsername] = useState(() => localStorage.getItem('username') || null)
+const AuthContext = createContext<AuthContextValue | null>(null)
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [username, setUsername] = useState(getUsername)
   const [loading, setLoading] = useState(false)
   const navigate = useNavigate()
 
   const isAuthenticated = !!getToken()
 
-  const login = useCallback(async (credentials) => {
-    setLoading(true)
-    try {
-      const { data } = await authApi.login(credentials)
-      saveSession(data)
-      setUsername(data.username)
-      toast.success(`Bem-vindo, ${data.username}!`)
-      navigate('/')
-    } catch (err) {
-      const msg = err.response?.data?.error || 'Erro ao fazer login'
-      toast.error(msg)
-      throw err
-    } finally {
-      setLoading(false)
-    }
-  }, [navigate])
+  const authenticate = useCallback(
+    async (request: () => Promise<{ data: AuthResponse }>) => {
+      setLoading(true)
+      try {
+        const { data } = await request()
+        saveSession(data)
+        setUsername(data.username)
+        await navigate('/')
+        return data
+      } finally {
+        setLoading(false)
+      }
+    },
+    [navigate],
+  )
 
-  const register = useCallback(async (credentials) => {
-    setLoading(true)
-    try {
-      const { data } = await authApi.register(credentials)
-      saveSession(data)
-      setUsername(data.username)
+  const login = useCallback(
+    async (credentials: Credentials) => {
+      const data = await authenticate(() => authApi.login(credentials))
+      toast.success(`Bem-vindo, ${data.username}!`)
+    },
+    [authenticate],
+  )
+
+  const register = useCallback(
+    async (credentials: Credentials) => {
+      await authenticate(() => authApi.register(credentials))
       toast.success('Conta criada com sucesso!')
-      navigate('/')
-    } catch (err) {
-      const msg = err.response?.data?.error || 'Erro ao criar conta'
-      toast.error(msg)
-      throw err
-    } finally {
-      setLoading(false)
-    }
-  }, [navigate])
+    },
+    [authenticate],
+  )
 
   const logout = useCallback(async () => {
     await endSession()
     setUsername(null)
-    navigate('/login')
+    await navigate('/login')
     toast.success('Até logo!')
   }, [navigate])
 
@@ -61,8 +69,8 @@ export function AuthProvider({ children }) {
   )
 }
 
-export const useAuth = () => {
-  const ctx = useContext(AuthContext)
-  if (!ctx) throw new Error('useAuth must be used within AuthProvider')
-  return ctx
+export function useAuth() {
+  const context = useContext(AuthContext)
+  if (!context) throw new Error('useAuth must be used within AuthProvider')
+  return context
 }

@@ -1,6 +1,7 @@
+import type { AuthResponse, Credentials } from '../types/auth'
 import api from './axiosConfig'
 
 export const authApi = {
-  login: (data) => api.post('/auth/login', data),
-  register: (data) => api.post('/auth/register', data),
+  login: (credentials: Credentials) => api.post<AuthResponse>('/auth/login', credentials),
+  register: (credentials: Credentials) => api.post<AuthResponse>('/auth/register', credentials),
 }

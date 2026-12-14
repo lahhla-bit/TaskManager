@@ -60,7 +60,7 @@ Os contextos são acessados via hooks customizados:
 
 ```mermaid
 graph TD
-    APP["App.jsx<br/>AuthProvider + TaskProvider"] --> ROUTER
+    APP["App.tsx<br/>AuthProvider + TaskProvider"] --> ROUTER
 
     subgraph ROUTER["React Router v6"]
         LOGIN["/login<br/>LoginPage"]
@@ -73,9 +73,9 @@ graph TD
     end
 
     BOARD --> TC
-    BOARD --> BOARDCOMP["Board.jsx<br/>Column.jsx<br/>TaskCard.jsx"]
+    BOARD --> BOARDCOMP["Board.tsx<br/>Column.tsx<br/>TaskCard.tsx"]
     LOGIN --> AC
-    HEADER["Header.jsx"] --> AC
+    HEADER["Header.tsx"] --> AC
     PRIVATE["PrivateRoute"] --> AC
 ```
 

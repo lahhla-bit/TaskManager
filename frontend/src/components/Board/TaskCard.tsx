@@ -1,24 +1,28 @@
 import { Draggable } from '@hello-pangea/dnd'
 import { useState } from 'react'
+import { TASK_STATUS } from '../../constants/taskStatus'
 import { useTasks } from '../../context/TaskContext'
-import TaskModal from '../Modals/TaskModal'
+import type { Task } from '../../types/task'
 import ConfirmModal from '../Modals/ConfirmModal'
+import TaskModal from '../Modals/TaskModal'
 
-const STATUS_CLASS = { 0: 'new', 1: 'progress', 2: 'done' }
-const STATUS_LABEL = { 0: 'Novo', 1: 'Em Andamento', 2: 'Finalizado' }
+interface TaskCardProps {
+  task: Task
+  index: number
+}
 
-function formatDate(dateStr) {
-  return new Date(dateStr).toLocaleDateString('pt-BR', {
+function formatDate(date: string) {
+  return new Date(date).toLocaleDateString('pt-BR', {
     day: '2-digit', month: '2-digit', year: '2-digit',
   })
 }
 
-export default function TaskCard({ task, index }) {
+export default function TaskCard({ task, index }: TaskCardProps) {
   const { deleteTask } = useTasks()
   const [editing, setEditing] = useState(false)
   const [confirming, setConfirming] = useState(false)
 
-  const statusKey = STATUS_CLASS[task.statusValue] ?? 'new'
+  const { label, modifier } = TASK_STATUS[task.statusValue]
 
   return (
     <>
@@ -28,7 +32,7 @@ export default function TaskCard({ task, index }) {
             ref={provided.innerRef}
             {...provided.draggableProps}
             {...provided.dragHandleProps}
-            className={`card card--${statusKey}${snapshot.isDragging ? ' card--dragging' : ''}${task.canEdit ? '' : ' card--readonly'}`}
+            className={`card card--${modifier}${snapshot.isDragging ? ' card--dragging' : ''}${task.canEdit ? '' : ' card--readonly'}`}
           >
             <p className="card__title">{task.title}</p>
 
@@ -37,8 +41,8 @@ export default function TaskCard({ task, index }) {
             )}
 
             <div className="card__footer">
-              <span className={`badge badge--${statusKey}`}>
-                {STATUS_LABEL[task.statusValue]}
+              <span className={`badge badge--${modifier}`}>
+                {label}
               </span>
 
               {task.canEdit && (

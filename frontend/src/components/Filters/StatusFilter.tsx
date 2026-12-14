@@ -1,10 +1,9 @@
+import { TASK_STATUSES } from '../../constants/taskStatus'
 import { useTasks } from '../../context/TaskContext'
 
 const FILTERS = [
   { label: 'Todos', value: null },
-  { label: '🔵 Novo', value: 0 },
-  { label: '🟡 Em Andamento', value: 1 },
-  { label: '🟢 Finalizado', value: 2 },
+  ...TASK_STATUSES.map(({ icon, label, value }) => ({ label: `${icon} ${label}`, value })),
 ]
 
 export default function StatusFilter() {
@@ -12,13 +11,13 @@ export default function StatusFilter() {
 
   return (
     <div className="filter-group">
-      {FILTERS.map((f) => (
+      {FILTERS.map(({ label, value }) => (
         <button
-          key={String(f.value)}
-          className={`filter-chip${statusFilter === f.value ? ' filter-chip--active' : ''}`}
-          onClick={() => changeStatusFilter(f.value)}
+          key={label}
+          className={`filter-chip${statusFilter === value ? ' filter-chip--active' : ''}`}
+          onClick={() => changeStatusFilter(value)}
         >
-          {f.label}
+          {label}
         </button>
       ))}
     </div>

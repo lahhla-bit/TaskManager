@@ -6,14 +6,14 @@ Gerenciador de tarefas full-stack com Kanban board, drag-and-drop e autenticaç�
 
 | Camada      | Stack                                                                     |
 |-------------|---------------------------------------------------------------------------|
-| Frontend    | React 18 · Vite 5 · React Router DOM 6 · @hello-pangea/dnd · react-hot-toast · Axios |
+| Frontend    | TypeScript · React 18 · Vite 8 · React Router DOM 7 · @hello-pangea/dnd · react-hot-toast · Axios |
 | Backend     | C# · .NET 10 (LTS) · Clean Architecture · EF Core 10 · BCrypt.Net  |
 | Banco       | PostgreSQL 16                                                             |
 | Cache       | Redis 7 (cache distribuído de dados de usuário)                          |
 | Auth        | JWT Bearer (HMAC-SHA256 · access token 15 min · refresh token 7 dias)    |
 | Rate Limit  | AspNetCoreRateLimit (por IP)                                              |
 | Logs        | Serilog (console + arquivo rotacionado diariamente)                      |
-| Testes      | xUnit · Moq (unitários) · WebApplicationFactory + EF InMemory (integração) |
+| Testes      | xUnit · Moq (unitários) · WebApplicationFactory + EF InMemory (integração) · Vitest + Testing Library (frontend) |
 | Infra       | Docker · Docker Compose · Nginx · GitHub Actions (CI)                    |
 
 ---
@@ -39,9 +39,10 @@ taskmanager/
 └── frontend/
     ├── Dockerfile
     ├── nginx.conf
-    ├── vite.config.js
+    ├── vite.config.ts
     └── src/
-        ├── api/          # axiosConfig, tasksApi, authApi
+        ├── api/          # axiosConfig, session, tasksApi, authApi
+        ├── constants/    # taskStatus
         ├── context/      # AuthContext, TaskContext
         ├── components/
         │   ├── Board/    # Board, Column, TaskCard
@@ -49,6 +50,9 @@ taskmanager/
         │   ├── Layout/   # Header
         │   └── Modals/   # TaskModal, ConfirmModal
         ├── pages/        # LoginPage, BoardPage
+        ├── test/         # setup e factories
+        ├── types/        # auth, task
+        ├── utils/        # getErrorMessage
         └── styles/       # index.css
 ```
 
@@ -82,7 +86,7 @@ O `Startup.cs` registra todas as dependências via injeção de dependência do 
 ### Para rodar em modo desenvolvimento (sem Docker)
 
 - [.NET 10 SDK](https://learn.microsoft.com/en-us/dotnet/core/install/linux-ubuntu) instalado no WSL
-- [Node.js](https://github.com/nvm-sh/nvm) ≥ 18 instalado no WSL (recomendado via `nvm`)
+- [Node.js](https://github.com/nvm-sh/nvm) ≥ 24 instalado no WSL (recomendado via `nvm`)
 - PostgreSQL acessível (local no WSL ou via Docker)
 - Redis acessível (local no WSL ou via Docker)
 
@@ -177,7 +181,15 @@ dotnet test TaskManager.IntegrationTests/TaskManager.IntegrationTests.csproj --v
 dotnet test --logger "console;verbosity=detailed"
 ```
 
-Os testes de integração usam `WebApplicationFactory` + EF Core InMemory e cobrem os fluxos de autenticação e CRUD de tarefas via HTTP real, sem dependência de banco externo.
+```bash
+cd frontend
+
+npm run lint
+npm test
+npm run build
+```
+
+Os testes de integração do backend usam `WebApplicationFactory` + EF Core InMemory e cobrem os fluxos de autenticação e CRUD de tarefas via HTTP real, sem dependência de banco externo.
 
 ---
 
@@ -295,7 +307,10 @@ Em produção (Docker), os logs ficam no bind mount `./logs` mapeado para `/app/
 
 ## CI
 
-O workflow do GitHub Actions (`.github/workflows/ci.yml`) executa em todos os branches e pull requests: restaura as dependências e roda os testes unitários e de integração.
+O workflow do GitHub Actions (`.github/workflows/ci.yml`) executa em todos os branches e pull requests:
+
+- **Backend:** testes unitários e de integração
+- **Frontend:** lint, testes e build com checagem de tipos
 
 Não há deploy automatizado. Para subir o ambiente de produção em um servidor, defina `DB_PASSWORD`, `JWT_KEY`, `JWT_ISSUER`, `JWT_AUDIENCE` e `ALLOWED_ORIGIN` no ambiente e execute:
 
@@ -324,6 +339,7 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 - Logs estruturados com Serilog
 - Testes unitários (xUnit + Moq)
 - Testes de integração (WebApplicationFactory + EF Core InMemory)
+- Testes de frontend (Vitest + Testing Library)
 - Swagger/OpenAPI com autenticação JWT integrada
 - Docker Compose com init container para migrations (postgres + redis + migrator + api + frontend)
 - `docker-compose.prod.yml` para overrides de produção com secrets

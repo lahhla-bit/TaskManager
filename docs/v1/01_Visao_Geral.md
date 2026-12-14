@@ -47,7 +47,7 @@ O sistema foi projetado para uso pessoal ou de pequenas equipes, com foco em sim
 
 | Camada | Tecnologia | Versão |
 |---|---|---|
-| Frontend | React + Vite + React Router | 18 / 5 / 6 |
+| Frontend | TypeScript + React + Vite + React Router | 6 / 18 / 8 / 7 |
 | Backend | ASP.NET Core — Clean Architecture | .NET 10 (LTS) |
 | Banco de Dados | PostgreSQL | 16-alpine |
 | Cache Distribuído | Redis | 7-alpine |
@@ -59,6 +59,7 @@ O sistema foi projetado para uso pessoal ou de pequenas equipes, com foco em sim
 | CI | GitHub Actions | — |
 | Testes unitários | xUnit + Moq | 2.9.3 / 4.20.72 |
 | Testes de integração | xUnit + WebApplicationFactory | .NET 10 |
+| Testes de frontend | Vitest + Testing Library | 5 / 16 |
 
 ---
 
@@ -96,7 +97,7 @@ C4Container
 
     Container_Boundary(sys, "TaskManager System") {
         Container(nginx, "Nginx", "nginx:1.27-alpine", "Reverse proxy. Serve o SPA React estático. Roteia /api/* para o backend. Aplica compressão gzip e cache de assets de longa duração.")
-        Container(frontend, "Frontend SPA", "React 18 + Vite 5", "Single Page Application com interface Kanban e drag-and-drop. Gerencia estado de autenticação e tarefas via Context API.")
+        Container(frontend, "Frontend SPA", "TypeScript, React 18 + Vite 8", "Single Page Application com interface Kanban e drag-and-drop. Gerencia estado de autenticação e tarefas via Context API.")
         Container(backend, "Backend API", "ASP.NET Core 10", "API REST com autenticação JWT e refresh token rotativo. Implementa Clean Architecture com quatro camadas isoladas.")
         ContainerDb(db, "PostgreSQL", "postgres:16-alpine", "Banco relacional principal. Armazena usuários, tarefas e refresh tokens. Schema gerenciado por EF Core Migrations.")
         ContainerDb(redis, "Redis", "redis:7-alpine", "Cache distribuído em memória. Armazena mapeamento userId → username com TTL de 30 minutos, evitando consultas repetidas ao banco.")
@@ -207,19 +208,19 @@ graph TD
     end
 
     subgraph Components["Componentes de Interface"]
-        HEADER[Header.jsx]
-        BOARDCOMP["Board.jsx<br/>hello-pangea/dnd"]
-        COL["Column.jsx × 3<br/>New / InProgress / Done"]
-        CARD["TaskCard.jsx<br/>createdBy / drag handle"]
-        TASKMODAL[TaskModal.jsx]
-        CONFIRMMODAL[ConfirmModal.jsx]
-        STATUSFILTER[StatusFilter.jsx]
+        HEADER[Header.tsx]
+        BOARDCOMP["Board.tsx<br/>hello-pangea/dnd"]
+        COL["Column.tsx × 3<br/>New / InProgress / Done"]
+        CARD["TaskCard.tsx<br/>createdBy / drag handle"]
+        TASKMODAL[TaskModal.tsx]
+        CONFIRMMODAL[ConfirmModal.tsx]
+        STATUSFILTER[StatusFilter.tsx]
     end
 
     subgraph APILayer["Camada de Comunicação com API"]
-        AXIOS["axiosConfig.js<br/>Bearer token automático<br/>Renova o token durante o uso<br/>Interceptor 401 → refresh → logout"]
-        AUTHAPI[authApi.js]
-        TASKSAPI[tasksApi.js]
+        AXIOS["axiosConfig.ts<br/>Bearer token automático<br/>Renova o token durante o uso<br/>Interceptor 401 → refresh → logout"]
+        AUTHAPI[authApi.ts]
+        TASKSAPI[tasksApi.ts]
     end
 
     BACKEND[("Backend API<br/>/api/*")]
@@ -596,7 +597,7 @@ Um serviço dedicado (`db-migrate`) atua como init container, garantindo a separ
 
 | Stage | Imagem Base | Ação |
 |---|---|---|
-| `build` | `node:20-alpine` | `npm ci && npm run build → /app/dist` |
+| `build` | `node:24-alpine` | `npm ci && npm run build → /app/dist` |
 | `runtime` | `nginx:1.27-alpine` | Copia `/app/dist` e `nginx.conf`, expõe :80 |
 
 ### Nginx — Configuração de Roteamento
@@ -622,6 +623,16 @@ flowchart LR
         T4 --> T5["dotnet test<br/>TaskManager.IntegrationTests<br/>WebApplicationFactory + EF InMemory"]
     end
 
+    PUSH --> FRONT
+
+    subgraph FRONT["Job: frontend — ubuntu-latest"]
+        F1[Checkout] --> F2["Setup Node<br/>24"]
+        F2 --> F3[npm ci]
+        F3 --> F4[npm run lint]
+        F4 --> F5["npm test<br/>Vitest"]
+        F5 --> F6["npm run build<br/>tsc + vite"]
+    end
+
     style TEST fill:#cce5ff,stroke:#004085,color:#000
 ```
 
@@ -639,7 +650,7 @@ O pipeline não faz deploy. Para subir o ambiente de produção com `docker-comp
 
 ## 11. Estratégia de Testes
 
-O projeto adota dois níveis de teste automatizado executados em pipeline sequencial:
+O projeto adota dois níveis de teste no backend e uma suíte no frontend, executados no CI:
 
 ### Testes Unitários — `TaskManager.Tests` (.NET 10)
 
@@ -657,6 +668,11 @@ O projeto adota dois níveis de teste automatizado executados em pipeline sequen
   - `RefreshTokenIntegrationTests`: rotação de token, uso de token antigo após rotação, revogação, token inválido
   - `TasksIntegrationTests`: listagem paginada, filtro por status, criação, atualização, deleção, acesso sem autenticação
 - **Configuração especial:** Todos os testes de integração compartilham uma única instância de `WebApplicationFactory` via `[CollectionDefinition]`
+
+### Testes de Frontend (Vitest + Testing Library)
+
+- **Escopo:** ciclo da sessão (renovação, requisições simultâneas, logout), interceptors do Axios, login e board
+- **Padrão:** as chamadas HTTP são simuladas e os componentes são testados pelo comportamento visível ao usuário
 
 ---
 

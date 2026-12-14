@@ -1,19 +1,15 @@
+import type { CreateTaskInput, PagedResult, Task, TaskStatus, UpdateTaskInput } from '../types/task'
 import api from './axiosConfig'
 
 export const tasksApi = {
-  getAll: (page = 1, pageSize = 50, status = null) => {
-    const params = { page, pageSize }
-    if (status !== null && status !== undefined) params.status = status
-    return api.get('/tasks', { params })
-  },
+  getAll: (page: number, pageSize: number, status: TaskStatus | null) =>
+    api.get<PagedResult<Task>>('/tasks', { params: { page, pageSize, status } }),
 
-  getById: (id) => api.get(`/tasks/${id}`),
+  create: (data: CreateTaskInput) => api.post<Task>('/tasks', data),
 
-  create: (data) => api.post('/tasks', data),
+  update: (id: string, data: UpdateTaskInput) => api.put<Task>(`/tasks/${id}`, data),
 
-  update: (id, data) => api.put(`/tasks/${id}`, data),
+  updateStatus: (id: string, status: TaskStatus) => api.patch<Task>(`/tasks/${id}/status`, { status }),
 
-  updateStatus: (id, status) => api.patch(`/tasks/${id}/status`, { status }),
-
-  delete: (id) => api.delete(`/tasks/${id}`),
+  delete: (id: string) => api.delete<void>(`/tasks/${id}`),
 }

@@ -1,47 +1,37 @@
-import { DragDropContext } from '@hello-pangea/dnd'
-import { useMemo } from 'react'
+import { DragDropContext, type DropResult } from '@hello-pangea/dnd'
 import toast from 'react-hot-toast'
+import { TASK_STATUSES } from '../../constants/taskStatus'
 import { useTasks } from '../../context/TaskContext'
+import { getErrorMessage } from '../../utils/getErrorMessage'
 import Column from './Column'
-
-const DROPPABLE_TO_STATUS = {
-  'col-0': 0,
-  'col-1': 1,
-  'col-2': 2,
-}
 
 export default function Board() {
   const { tasks, updateTaskStatus } = useTasks()
 
-  const grouped = useMemo(() => ({
-    0: tasks.filter((t) => t.statusValue === 0),
-    1: tasks.filter((t) => t.statusValue === 1),
-    2: tasks.filter((t) => t.statusValue === 2),
-  }), [tasks])
+  const handleDragEnd = async ({ destination, source, draggableId }: DropResult) => {
+    if (!destination || destination.droppableId === source.droppableId) return
 
-  const handleDragEnd = async (result) => {
-    const { destination, source, draggableId } = result
-    if (!destination) return
-    if (destination.droppableId === source.droppableId) return
-
-    const newStatus = DROPPABLE_TO_STATUS[destination.droppableId]
-    if (newStatus === undefined) return
+    const newStatus = TASK_STATUSES.find(({ value }) => String(value) === destination.droppableId)
+    if (!newStatus) return
 
     try {
-      await updateTaskStatus(draggableId, newStatus)
-      const labels = { 0: 'Novo', 1: 'Em Andamento', 2: 'Finalizado' }
-      toast.success(`Movido para ${labels[newStatus]}`)
-    } catch (err) {
-      toast.error(err.response?.data?.error || 'Erro ao mover tarefa')
+      await updateTaskStatus(draggableId, newStatus.value)
+      toast.success(`Movido para ${newStatus.label}`)
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'Erro ao mover tarefa'))
     }
   }
 
   return (
     <DragDropContext onDragEnd={handleDragEnd}>
       <div className="board">
-        <Column statusValue={0} tasks={grouped[0]} />
-        <Column statusValue={1} tasks={grouped[1]} />
-        <Column statusValue={2} tasks={grouped[2]} />
+        {TASK_STATUSES.map((status) => (
+          <Column
+            key={status.value}
+            status={status.value}
+            tasks={tasks.filter((task) => task.statusValue === status.value)}
+          />
+        ))}
       </div>
     </DragDropContext>
   )
